@@ -16,6 +16,20 @@ export function pickWedding(weddings, requestedId) {
   return { choose: weddings };
 }
 
+// Where to go after sign-in. Resolving against our own origin catches the
+// browser quirks ("/\\evil.test", "/<tab>/evil.test") that a startsWith check misses.
+export function safeNext(next, origin) {
+  if (!next) return "/home";
+  try {
+    const url = new URL(next, origin);
+    if (url.origin !== origin) return "/home";
+    if (url.pathname === "/" || url.pathname === "/index.html") return "/home";
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return "/home";
+  }
+}
+
 let client = null;
 export function getClient() {
   if (!client) {

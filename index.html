@@ -23,15 +23,14 @@
   <p class="msg" id="msg" role="status" aria-live="polite"></p>
 </main>
 <script type="module">
-  import { getClient } from "/assets/portal/session.js";
+  import { getClient, safeNext } from "/assets/portal/session.js";
   import { SITE_ORIGIN } from "/assets/portal/config.js";
 
   const sb = getClient();
   const msg = document.getElementById("msg");
   const params = new URLSearchParams(location.search);
-  const next = params.get("next");
-  // Only our own paths; anything else goes to Home.
-  const nextPath = next && next.startsWith("/") && !next.startsWith("//") ? next : "/home";
+  // Only our own pages; anything else goes to Home.
+  const nextPath = safeNext(params.get("next"), location.origin);
 
   if (params.get("link") === "expired") {
     msg.textContent = "That link has expired or was already used. Send yourself a new one.";

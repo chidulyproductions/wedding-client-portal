@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { linkErrorFromHash, pickWedding } from "../../assets/portal/session.js";
+import { linkErrorFromHash, pickWedding, safeNext } from "../../assets/portal/session.js";
 
 Deno.test("expired link is recognised", () => {
   assertEquals(linkErrorFromHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), "expired");
@@ -25,4 +25,14 @@ Deno.test("a request for someone else's wedding is ignored", () => {
 });
 Deno.test("no weddings", () => {
   assertEquals(pickWedding([], null), { none: true });
+});
+
+const O = "https://clients.example.test";
+Deno.test("safeNext keeps same-origin paths", () => {
+  assertEquals(safeNext("/home?x=1", O), "/home?x=1");
+});
+Deno.test("safeNext rejects off-origin and sign-in targets", () => {
+  for (const bad of ["//evil.test", "/\\evil.test", "/\t/evil.test", "/\n/evil.test", "https://evil.test/x", "/", "/index.html", "", null, undefined]) {
+    assertEquals(safeNext(bad, O), "/home", String(bad));
+  }
 });
