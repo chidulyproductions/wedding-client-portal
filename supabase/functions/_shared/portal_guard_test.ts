@@ -23,3 +23,13 @@ Deno.test("lookup failure counts as on (fail closed)", async () => {
   const f = (() => Promise.resolve(new Response("x", { status: 500 }))) as typeof fetch;
   assertEquals(await isPortalOnKey("k", env, f), true);
 });
+
+Deno.test("archived portal-on wedding still counts as on (no deleted_at filter)", async () => {
+  let seen = "";
+  const f = ((input: RequestInfo | URL) => {
+    seen = String(input);
+    return Promise.resolve(Response.json([{ id: "c1" }]));
+  }) as typeof fetch;
+  assertEquals(await isPortalOnKey("k", env, f), true);
+  assertEquals(seen.includes("deleted_at"), false);
+});
