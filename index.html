@@ -1,521 +1,68 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Music Selection | Chi Duly Productions</title>
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    :root {
-      --black: #0a0a0a;
-      --white: #f5f5f0;
-      --accent: #e8ff00;
-      --mid: #1a1a1a;
-      --gray: #888;
-    }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      background-color: var(--black);
-      color: var(--white);
-      font-family: 'DM Sans', sans-serif;
-      font-weight: 300;
-      min-height: 100vh;
-      overflow-x: hidden;
-    }
-
-    /* ── NOISE OVERLAY ── */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
-      pointer-events: none;
-      z-index: 0;
-      opacity: 0.4;
-    }
-
-    /* ── HEADER ── */
-    header {
-      position: relative;
-      z-index: 10;
-      padding: 0 5vw;
-      border-bottom: 1px solid #222;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 72px;
-    }
-
-    .logo {
-      text-decoration: none;
-      display: flex;
-      align-items: center;
-    }
-
-    .logo-img {
-      height: 44px;
-      width: auto;
-      filter: invert(1);
-    }
-
-    .badge {
-      font-size: 0.7rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--gray);
-      border: 1px solid #333;
-      padding: 4px 12px;
-      border-radius: 100px;
-    }
-
-    /* ── HERO ── */
-    .hero {
-      position: relative;
-      z-index: 1;
-      padding: 80px 5vw 60px;
-      max-width: 1100px;
-      margin: 0 auto;
-    }
-
-    .hero-tag {
-      font-size: 0.72rem;
-      letter-spacing: 0.3em;
-      text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 24px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .hero-tag::before {
-      content: '';
-      display: block;
-      width: 32px;
-      height: 1px;
-      background: var(--accent);
-    }
-
-    h1 {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: clamp(3.5rem, 10vw, 8rem);
-      line-height: 0.92;
-      letter-spacing: 0.02em;
-      margin-bottom: 32px;
-    }
-
-    h1 em {
-      font-style: normal;
-      color: var(--accent);
-      display: block;
-    }
-
-    .hero-desc {
-      max-width: 520px;
-      font-size: clamp(0.95rem, 1.5vw, 1.05rem);
-      line-height: 1.7;
-      color: #aaa;
-      margin-bottom: 48px;
-    }
-
-    /* ── COUNTDOWN ── */
-    .countdown-section {
-      position: relative;
-      z-index: 1;
-      padding: 0 5vw 0;
-      max-width: 1100px;
-      margin: 0 auto 0;
-    }
-
-    .countdown-card {
-      background: #111;
-      border: 1px solid #2a2a2a;
-      border-left: 3px solid var(--accent);
-      border-radius: 4px;
-      padding: 28px 36px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 24px;
-      margin-bottom: 40px;
-    }
-
-    .countdown-label {
-      font-size: 0.72rem;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      color: var(--gray);
-      margin-bottom: 8px;
-    }
-
-    .countdown-blocks {
-      display: flex;
-      gap: 16px;
-      align-items: flex-end;
-    }
-
-    .countdown-block {
-      text-align: center;
-    }
-
-    .countdown-num {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: clamp(2.5rem, 6vw, 4rem);
-      color: var(--accent);
-      line-height: 1;
-      display: block;
-      min-width: 2ch;
-    }
-
-    .countdown-unit {
-      font-size: 0.65rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--gray);
-      margin-top: 4px;
-    }
-
-    .countdown-sep {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: 2.5rem;
-      color: #333;
-      padding-bottom: 8px;
-    }
-
-    .countdown-date-display {
-      text-align: right;
-    }
-
-    .countdown-date-label {
-      font-size: 0.7rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--gray);
-      margin-bottom: 6px;
-    }
-
-    .countdown-date-val {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: 1.4rem;
-      letter-spacing: 0.08em;
-      color: var(--white);
-    }
-
-    .countdown-hidden {
-      display: none;
-    }
-
-    /* ── DIVIDER ── */
-    .divider {
-      border: none;
-      border-top: 1px solid #222;
-      margin: 0 5vw;
-    }
-
-    /* ── STEPS BAR ── */
-    .steps {
-      display: flex;
-      gap: 0;
-      padding: 32px 5vw;
-      max-width: 1100px;
-      margin: 0 auto;
-      position: relative;
-      z-index: 1;
-    }
-
-    .step {
-      flex: 1;
-      padding-right: 40px;
-    }
-
-    .step-num {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: 2.5rem;
-      color: #2a2a2a;
-      line-height: 1;
-      margin-bottom: 6px;
-    }
-
-    .step-label {
-      font-size: 0.78rem;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--gray);
-    }
-
-    .step.active .step-num { color: var(--accent); }
-    .step.active .step-label { color: var(--white); }
-
-    /* ── FORM SECTION ── */
-    .form-section {
-      position: relative;
-      z-index: 1;
-      padding: 20px 5vw 80px;
-      max-width: 1100px;
-      margin: 0 auto;
-    }
-
-    .form-card {
-      background: var(--mid);
-      border: 1px solid #2a2a2a;
-      border-radius: 4px;
-      overflow: hidden;
-      position: relative;
-    }
-
-    .form-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-      background: var(--accent);
-    }
-
-    .form-header {
-      padding: 32px 40px 24px;
-      border-bottom: 1px solid #2a2a2a;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .form-title {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: 1.6rem;
-      letter-spacing: 0.1em;
-    }
-
-    .form-meta {
-      font-size: 0.75rem;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--gray);
-    }
-
-    .form-body {
-      padding: 16px;
-    }
-
-    .fillout-wrapper {
-      width: 100%;
-      min-height: 500px;
-      display: flex;
-      justify-content: center;
-    }
-
-    .fillout-wrapper > div,
-    .fillout-wrapper iframe {
-      width: 100% !important;
-      max-width: 100% !important;
-    }
-
-    /* ── FOOTER ── */
-    footer {
-      position: relative;
-      z-index: 1;
-      border-top: 1px solid #1a1a1a;
-      padding: 32px 5vw;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 16px;
-    }
-
-    .footer-logo {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: 1.2rem;
-      letter-spacing: 0.12em;
-      color: #444;
-    }
-
-    .footer-logo span { color: #555; }
-
-    .footer-note {
-      font-size: 0.75rem;
-      color: #444;
-      letter-spacing: 0.05em;
-    }
-
-    /* ── ANIMATIONS ── */
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(24px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    .hero-tag      { animation: fadeUp 0.6s ease both; }
-    h1             { animation: fadeUp 0.6s 0.1s ease both; }
-    .hero-desc     { animation: fadeUp 0.6s 0.2s ease both; }
-    .countdown-card{ animation: fadeUp 0.6s 0.25s ease both; }
-    .steps         { animation: fadeUp 0.6s 0.3s ease both; }
-    .form-card     { animation: fadeUp 0.6s 0.4s ease both; }
-
-    /* ── RESPONSIVE ── */
-    @media (max-width: 600px) {
-      .steps { flex-direction: column; gap: 16px; }
-      .form-header { flex-direction: column; align-items: flex-start; gap: 8px; }
-      .countdown-card { flex-direction: column; }
-      .countdown-date-display { text-align: left; }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Chi Duly Productions</title>
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/portal/portal.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 </head>
 <body>
+<main>
+  <img src="/chi-duly-logo.svg" alt="Chi Duly Productions" width="120">
+  <h1>Your wedding portal</h1>
+  <p class="sub">Type the email Chris has for you and we'll send a sign-in link.</p>
+  <form id="f" novalidate>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <p><button class="btn" id="go" type="submit">Send me a sign-in link</button></p>
+  </form>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+</main>
+<script type="module">
+  import { getClient } from "/assets/portal/session.js";
+  import { SITE_ORIGIN } from "/assets/portal/config.js";
 
-  <!-- HEADER -->
-  <header>
-    <a class="logo" href="#"><img src="logo.png" alt="Chi Duly Productions" class="logo-img" /></a>
-    <span class="badge">Client Portal</span>
-  </header>
+  const sb = getClient();
+  const msg = document.getElementById("msg");
+  const params = new URLSearchParams(location.search);
+  const next = params.get("next");
+  // Only our own paths; anything else goes to Home.
+  const nextPath = next && next.startsWith("/") && !next.startsWith("//") ? next : "/home";
 
-  <!-- HERO -->
-  <section class="hero">
-    <p class="hero-tag" id="hero-tag">Your Wedding Program</p>
-    <h1>Let's Build <em id="client-name">Your Sound.</em></h1>
-    <p class="hero-desc" id="hero-desc">
-      Every great event starts with the right music. Fill out the form below so we can craft a personalized experience that perfectly matches your vision — from the first dance to the final song of the night.
-    </p>
-  </section>
+  if (params.get("link") === "expired") {
+    msg.textContent = "That link has expired or was already used. Send yourself a new one.";
+  } else if (params.get("link") === "error") {
+    msg.textContent = "That link didn't work. Send yourself a new one.";
+  }
 
-  <!-- COUNTDOWN -->
-  <div class="countdown-section" id="countdown-section">
-    <div class="countdown-card">
-      <div>
-        <div class="countdown-label">Time Until Your Big Day</div>
-        <div class="countdown-blocks">
-          <div class="countdown-block">
-            <span class="countdown-num" id="cd-days">--</span>
-            <div class="countdown-unit">Days</div>
-          </div>
-          <div class="countdown-sep">:</div>
-          <div class="countdown-block">
-            <span class="countdown-num" id="cd-hours">--</span>
-            <div class="countdown-unit">Hours</div>
-          </div>
-          <div class="countdown-sep">:</div>
-          <div class="countdown-block">
-            <span class="countdown-num" id="cd-mins">--</span>
-            <div class="countdown-unit">Mins</div>
-          </div>
-          <div class="countdown-sep">:</div>
-          <div class="countdown-block">
-            <span class="countdown-num" id="cd-secs">--</span>
-            <div class="countdown-unit">Secs</div>
-          </div>
-        </div>
-      </div>
-      <div class="countdown-date-display">
-        <div class="countdown-date-label">Wedding Date</div>
-        <div class="countdown-date-val" id="cd-date-display">—</div>
-      </div>
-    </div>
-  </div>
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) location.replace(nextPath);
 
-  <hr class="divider" />
-
-  <!-- STEPS -->
-  <div class="steps">
-    <div class="step active">
-      <div class="step-num">01</div>
-      <div class="step-label">Complete Form</div>
-    </div>
-    <div class="step">
-      <div class="step-num">02</div>
-      <div class="step-label">We Review</div>
-    </div>
-    <div class="step">
-      <div class="step-num">03</div>
-      <div class="step-label">Confirm Playlist</div>
-    </div>
-    <div class="step">
-      <div class="step-num">04</div>
-      <div class="step-label">Enjoy Your Day</div>
-    </div>
-  </div>
-
-  <hr class="divider" />
-
-  <!-- FORM -->
-  <section class="form-section">
-    <div class="form-card">
-      <div class="form-header">
-        <span class="form-title" id="form-title">Music Selection Form</span>
-        <span class="form-meta">Confidential · Secure</span>
-      </div>
-      <div class="form-body">
-        <div class="fillout-wrapper" data-fillout-id="8hiSGdV9Svus" data-fillout-embed-type="standard" data-fillout-inherit-parameters data-fillout-dynamic-resize></div>
-        <script src="https://server.fillout.com/embed/v1/"></script>
-      </div>
-    </div>
-  </section>
-
-  <!-- FOOTER -->
-  <footer>
-    <div class="footer-logo">Chi Duly <span>Productions</span></div>
-    <div class="footer-note">© 2026 Chi Duly Productions · All rights reserved</div>
-  </footer>
-
-  <!-- PERSONALIZATION + COUNTDOWN SCRIPT -->
-  <script>
-    const params = new URLSearchParams(window.location.search);
-    const name = params.get('name');
-    const dateParam = params.get('date');
-
-    // ── NAME PERSONALIZATION ──
-    if (name) {
-      const decoded = decodeURIComponent(name);
-      document.getElementById('hero-tag').textContent = decoded + "'s Wedding Program";
-      document.getElementById('client-name').textContent = decoded + "'s Sound.";
-      document.getElementById('form-title').textContent = decoded + " — Music Selection";
-      document.getElementById('hero-desc').textContent =
-        "Hey " + decoded + "! Every great event starts with the right music. Fill out the form below so we can craft a personalized experience that perfectly matches your vision — from the first dance to the final song of the night.";
-      document.title = decoded + "'s Music Selection | Chi Duly Productions";
+  document.getElementById("f").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = document.getElementById("email").value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      msg.className = "msg error"; msg.textContent = "That email address doesn't look right."; return;
     }
-
-    // ── COUNTDOWN TIMER ──
-    if (dateParam) {
-      const weddingDate = new Date(dateParam + 'T00:00:00');
-
-      // Format the date nicely e.g. "September 12, 2026"
-      const formatted = weddingDate.toLocaleDateString('en-US', {
-        month: 'long', day: 'numeric', year: 'numeric'
-      });
-      document.getElementById('cd-date-display').textContent = formatted;
-
-      function updateCountdown() {
-        const now = new Date();
-        const diff = weddingDate - now;
-
-        if (diff <= 0) {
-          document.getElementById('cd-days').textContent = '🎉';
-          document.getElementById('cd-hours').textContent = '00';
-          document.getElementById('cd-mins').textContent = '00';
-          document.getElementById('cd-secs').textContent = '00';
-          return;
-        }
-
-        const days  = Math.floor(diff / (1000 * 60 * 60 * 24));
-        const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-        const mins  = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-        const secs  = Math.floor((diff % (1000 * 60)) / 1000);
-
-        document.getElementById('cd-days').textContent  = String(days).padStart(2, '0');
-        document.getElementById('cd-hours').textContent = String(hours).padStart(2, '0');
-        document.getElementById('cd-mins').textContent  = String(mins).padStart(2, '0');
-        document.getElementById('cd-secs').textContent  = String(secs).padStart(2, '0');
-      }
-
-      updateCountdown();
-      setInterval(updateCountdown, 1000);
+    const btn = document.getElementById("go");
+    btn.disabled = true; msg.className = "msg"; msg.textContent = "Sending…";
+    const { error } = await sb.auth.signInWithOtp({
+      email, options: { shouldCreateUser: false, emailRedirectTo: SITE_ORIGIN + nextPath },
+    });
+    btn.disabled = false;
+    // Same message whether or not the address belongs to a client, so this
+    // page never reveals who Chris works with. Only a rate limit is different.
+    if (error && error.status === 429) {
+      msg.className = "msg error"; msg.textContent = "Too many tries just now. Wait a few minutes and try again.";
     } else {
-      // Hide countdown if no date provided
-      document.getElementById('countdown-section').style.display = 'none';
+      msg.className = "msg";
+      msg.textContent = "If that email is on a wedding, a sign-in link is on its way. Check your inbox (and spam).";
     }
-  </script>
-
+  });
+</script>
 </body>
 </html>

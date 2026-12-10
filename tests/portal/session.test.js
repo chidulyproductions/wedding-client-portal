@@ -1,0 +1,28 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { linkErrorFromHash, pickWedding } from "../../assets/portal/session.js";
+
+Deno.test("expired link is recognised", () => {
+  assertEquals(linkErrorFromHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), "expired");
+  assertEquals(linkErrorFromHash("#error=server_error&error_code=unexpected_failure"), "error");
+  assertEquals(linkErrorFromHash("#access_token=abc&type=magiclink"), null);
+  assertEquals(linkErrorFromHash(""), null);
+});
+
+const a = { client_id: "c1", name: "A" };
+const b = { client_id: "c2", name: "B" };
+
+Deno.test("one wedding is picked", () => {
+  assertEquals(pickWedding([a], null), { wedding: a });
+});
+Deno.test("requested wedding is picked", () => {
+  assertEquals(pickWedding([a, b], "c2"), { wedding: b });
+});
+Deno.test("several weddings, none requested: choose", () => {
+  assertEquals(pickWedding([a, b], null), { choose: [a, b] });
+});
+Deno.test("a request for someone else's wedding is ignored", () => {
+  assertEquals(pickWedding([a], "c9"), { wedding: a });
+});
+Deno.test("no weddings", () => {
+  assertEquals(pickWedding([], null), { none: true });
+});
