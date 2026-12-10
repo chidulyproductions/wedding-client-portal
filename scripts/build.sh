@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Assembles dist/ exactly as Cloudflare Pages publishes it. A new top-level
+# file or folder is not served until it is listed here.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+rm -rf dist && mkdir -p dist
+cp index.html home.html todos.html admin.html spotify-selections.html dist/
+cp chi-duly-logo.svg logo2.png dist/
+cp _headers _redirects dist/
+cp -r assets dist/
+echo "dist/ ready:" && ls dist
