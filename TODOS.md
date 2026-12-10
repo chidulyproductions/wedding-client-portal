@@ -103,3 +103,27 @@ that RLS is off on `wedding_selections` and that anyone can upload to the `clien
 GitHub Pages on a private repo needs a paid plan; the alternative is moving hosting to Netlify
 (already connected) and making the repo private.
 
+
+## Client Portal: Couples build their own quote
+**Priority:** P3 | **Effort:** M
+**Depends on:** Client portal phase 2 (Estimates)
+
+Offer the undeployed quote page (`00_Wedding Auto-Invoice App/quote-page/` in the business folder) as an Estimates option inside the portal. Deferred from `docs/designs/client-portal.md` (2026-12-10): phase 2 shows Chris's Wave estimates only.
+
+## Client Portal: Card payments off Wave
+**Priority:** P3 | **Effort:** M
+**Depends on:** Client portal phase 2 (Money)
+
+Replace the "Pay on Wave" links with Stripe or Square checkout that marks payments paid automatically. Deferred 2026-12-10: Chris chose to keep Wave so bookkeeping does not change.
+
+## Client Portal: Planner access
+**Priority:** P4 | **Effort:** S
+**Depends on:** Client portal phase 1
+
+Let a wedding planner be a read-only member of a wedding. Deferred 2026-12-10 as not needed for v1.
+
+## Client Portal: Other client types
+**Priority:** P4 | **Effort:** L
+**Depends on:** Client portal phases 1–3
+
+Extend the portal beyond weddings (corporate, private events). Deferred 2026-12-10: weddings first.
