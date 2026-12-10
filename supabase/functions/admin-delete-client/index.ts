@@ -1,13 +1,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { bearer, isAdminToken, serviceEnv } from "../_shared/admin.ts"
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || ""
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || ""
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || ""
-const ADMIN_DELETE_ALLOWED_EMAILS = (Deno.env.get("ADMIN_DELETE_ALLOWED_EMAILS") || "")
-  .split(",")
-  .map((v) => v.trim().toLowerCase())
-  .filter(Boolean)
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,6 +18,13 @@ function deriveClientKey(name: string, date: string) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders })
+  }
+
+  if (!(await isAdminToken(bearer(req), serviceEnv()))) {
+    return new Response(JSON.stringify({ error: "admins only" }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    })
   }
 
   if (req.method !== "POST") {
@@ -56,13 +60,8 @@ Deno.serve(async (req) => {
       })
     }
 
+    // Kept for the audit record only; authorization is the admins table above.
     const adminEmail = (authData.user.email || "").toLowerCase()
-    if (ADMIN_DELETE_ALLOWED_EMAILS.length > 0 && !ADMIN_DELETE_ALLOWED_EMAILS.includes(adminEmail)) {
-      return new Response(JSON.stringify({ error: "Forbidden" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      })
-    }
 
     const { clientId, confirmText, action } = await req.json()
     const requestedAction = String(action || "").toLowerCase()
