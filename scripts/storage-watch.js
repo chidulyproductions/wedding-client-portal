@@ -109,7 +109,7 @@ async function referencedObjectNames(key) {
   const names = new Set();
   for (let offset = 0; ; offset += PAGE) {
     const rows = await api(
-      `/rest/v1/wedding_selections?select=audio_url&audio_url=not.is.null&limit=${PAGE}&offset=${offset}`, key);
+      `/rest/v1/wedding_selections?select=audio_url&audio_url=not.is.null&order=client_key,section_id&limit=${PAGE}&offset=${offset}`, key);
     for (const r of rows || []) { const n = objectNameFromUrl(r.audio_url); if (n) names.add(n); }
     if (!rows || rows.length < PAGE) break;
   }

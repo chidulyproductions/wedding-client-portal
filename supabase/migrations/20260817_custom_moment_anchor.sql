@@ -1,8 +1,8 @@
 -- Custom moments could only ever land in a trailing "custom" bucket — last in
 -- the form list, and in their own brochure group after ceremony/reception/late
--- night. Some of them are not miscellaneous at all: Kenzie & Levi's "Chad the
--- Beer Guy's Walk Down" belongs in the ceremony processional, and Brian &
--- Stephanie's "Parents Dance" is a reception moment.
+-- night. Some of them are not miscellaneous at all: a friend's walk-down
+-- belongs in the ceremony processional, and a "Parents Dance" is a reception
+-- moment.
 --
 -- anchor_before names the section_id a custom moment renders immediately
 -- before. It is only meaningful on custom-def rows. Null keeps the old

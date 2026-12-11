@@ -33,3 +33,27 @@ The `client-audio` bucket accepts anon uploads (the anon key is public). Each fi
 **Depends on:** nothing
 
 `#locked-overlay` uses inline pre-overhaul colours (`#a07840` gold, `#1a1218`, `#7a7275`, `#b06878`) on a cream `rgba(245,240,234,0.97)` backdrop. Its fonts were aligned with the overhaul (2026-11-03) but its colours were not. Swap them for the `:root` tokens (`--blush`, `--charcoal`, `--muted`) and check the result against the dark page behind it.
+
+## Client Page: Find Brochure Lines by Id, Not Label
+**Priority:** P2 | **Effort:** S (human: ~1 hr / CC: ~15 min)
+**Depends on:** nothing
+
+`updateProgram`, `clearSelection` and `initMakeSelectionLinks` in `spotify-selections.html` find a brochure line by its visible label. If a couple names a custom moment the same as a standard one (now more likely, since "The Kiss" was renamed "Recessional"), both lines show the same song, and clearing one clears both. Look lines up with `getElementById('brochure-' + sectionId)` instead. No live couple was affected when checked on 2026-12-11 (0 of 3 custom moments collide). Found in the /review of PRs #36 + #37.
+
+## Client Page: Save-Pill and Progress Edge Cases
+**Priority:** P3 | **Effort:** S
+**Depends on:** nothing
+
+From the /review of PRs #36 + #37 (2026-12-11). None was hitting live data when checked; deferred so the review could merge.
+- Notes autosave and the song save share one `<id>-saved` pill, so a successful note save can hide a failed link save. Give notes their own pill, or don't let a "saved" state replace an error set by the other save.
+- `saveSelection` sets `savedLinks[sid] = true` after its upsert without checking whether the moment was cleared in the meantime, so the progress count can run one high. Ignore stale save results.
+- `loadSelections` puts any stored `audio_url` into `audioUrls`, including ones `renderAudio` refuses, so a junk URL counts as "selected". Only set it when `isTrustedAudioUrl` passes.
+- A hung upsert leaves the "Saving…" pill pulsing forever. Race it against a ~15 s timeout that shows the error state.
+- The retired Ceremony Exit section reappears only when it has a link or audio. A notes-only row would load into a hidden section (0 such rows on 2026-12-11).
+- Custom-moment placement with `anchor_before` depends on row order when one custom moment anchors before another, or before a standard section that itself moves. Confirm `load-selections` returns `anchor_before`.
+
+## Edge Functions: Redeploy for the "Recessional" Label
+**Priority:** P2 | **Effort:** S
+**Depends on:** client portal phase 1 Task 6 (it redeploys functions anyway)
+
+`notify-dj` and `spotify-export` in the repo say "Recessional" for `the-kiss`, but the deployed versions (2026-08-11 and 2026-07-31) still say "The Kiss". DJ emails and Spotify exports keep the old name until they are redeployed. Check the deployed code against the repo before redeploying, in case they have drifted.

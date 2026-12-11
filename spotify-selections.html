@@ -2260,8 +2260,8 @@
           // oEmbed, so they are text, never markup.
           song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-song-link">' + esc(displayText) + '</a>';
           // The tag only earns its place when the edit's own title doesn't
-          // already say so. Chris names his cuts "… (K+L Wedding Edit)", which
-          // made the brochure read "(K+L Wedding Edit) CUSTOM EDIT". An untitled
+          // already say so. Chris names his cuts "… (A+B Wedding Edit)", which
+          // made the brochure read "(A+B Wedding Edit) CUSTOM EDIT". An untitled
           // or plainly-named edit still needs the marker, so keep it for those.
           if (audioUrls[sectionId] && !/\bedit\b/i.test(title || '')) {
             const tag = document.createElement('span');
