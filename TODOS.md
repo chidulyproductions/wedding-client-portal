@@ -10,7 +10,7 @@ Bring admin.html into the same aesthetic family as the redesigned client portal.
 **Priority:** P3 | **Effort:** S (human: ~30 min / CC: ~5 min)
 **Depends on:** Chris disconnecting the Netlify site in the Netlify dashboard
 
-`netlify/functions/load-selections.js` and `save-selection.js` are old copies that no page calls. The client page uses the **Supabase** functions of the same names, which must stay. A Netlify site is still connected to this repo and redeploys on every push, but clients don't use it. Once that site is disconnected, delete `netlify/` and `netlify.toml` and drop the Netlify references in `CLAUDE.md`.
+`netlify/functions/load-selections.js` and `save-selection.js` are old copies that no page calls. The client page uses the **Supabase** functions of the same names, which must stay. A Netlify site (`clinquant-starlight-9bcdfa`) is still connected to this repo and redeploys a second public copy of the site on every push, but clients don't use it. Once that site is disconnected, delete `netlify/` and `netlify.toml` and drop the Netlify references in `CLAUDE.md`.
 
 **Context:** This entry used to be "Decommission Original Site". It assumed a Next.js/Vercel rebuild (`REBUILD-PLAN.md`) that never shipped, and it listed the Supabase `load-selections` / `save-selection` functions for removal. Those are now the live load and save path, so removing them would break the portal. Rewritten 2026-11-04.
 
@@ -57,3 +57,23 @@ From the /review of PRs #36 + #37 (2026-12-11). None was hitting live data when 
 **Depends on:** client portal phase 1 Task 6 (it redeploys functions anyway)
 
 `notify-dj` and `spotify-export` in the repo say "Recessional" for `the-kiss`, but the deployed versions (2026-08-11 and 2026-07-31) still say "The Kiss". DJ emails and Spotify exports keep the old name until they are redeployed. Check the deployed code against the repo before redeploying, in case they have drifted.
+
+## Check `save-selection` for silent failures
+**Priority:** P2 | **Effort:** S (human: ~1 hour / CC: ~15 min)
+**Deferred because:** found 2026-10-08 while documenting the functions; out of scope for a docs change.
+
+The deployed `save-selection` function posts to `wedding_selections` with
+`Prefer: resolution=merge-duplicates` but no `?on_conflict=client_key,section_id`, and it never
+checks the response before returning `{ success: true }`. `CLAUDE.md` already notes that a REST
+upsert without `on_conflict` 409s on the unique constraint. If that applies here, re-saving an
+existing custom-moment definition fails without the client page knowing. **Unverified:** test by
+saving the same custom moment twice against a throwaway `client_key` and reading the row back.
+
+## Decide whether this repo should stay public
+**Priority:** P2 | **Effort:** S
+**Deferred because:** found 2026-10-08; a policy call for Chris.
+
+The repo is public and GitHub Pages serves every file, including `CLAUDE.md`, which documents
+that RLS is off on `wedding_selections` and that anyone can upload to the `client-audio` bucket.
+GitHub Pages on a private repo needs a paid plan; the alternative is moving hosting to Netlify
+(already connected) and making the repo private.

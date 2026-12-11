@@ -6,21 +6,13 @@ secrets or client details.
 
 ## Where things stand
 
-Nothing from this session is live yet. Three branches have to merge in order:
+Updated 2026-12-11:
+- Chris reviewed and merged [#36](https://github.com/chidulyproductions/wedding-client-portal/pull/36) into `main`.
+- [#37](https://github.com/chidulyproductions/wedding-client-portal/pull/37) now targets `main` directly and is marked ready for review.
+- Chris's review commit (`b242b07`) is on the branch: it removes couple names from comments, orders the storage-watch paging, and logs the non-blocking findings in `TODOS.md`.
+- `main` was merged into the branch to clear the `CLAUDE.md` / `TODOS.md` conflict. The "Merge or close PR #36" and duplicate Netlify TODOs were dropped as done or merged.
 
-1. `claude/exciting-turing-cubwlr` → `fix/brochure-redundancy-and-date`: draft PR
-   [#37](https://github.com/chidulyproductions/wedding-client-portal/pull/37), 10 commits,
-   merges cleanly.
-2. `fix/brochure-redundancy-and-date` → `main`: PR
-   [#36](https://github.com/chidulyproductions/wedding-client-portal/pull/36), 9 commits of
-   earlier work.
-3. Merging into `main` deploys to clients through GitHub Pages within about a minute.
-   **Never push to `main` directly.**
-
-Expect a conflict in `CLAUDE.md` at step 2. `main` has `159ac40`, which rewrote the
-Architecture, Deployment and Tests sections, and the fix branch does not. This session only
-edited the Gotchas and Storage parts of `CLAUDE.md`, so keep `main`'s version of the other
-sections and this branch's version of those two.
+Merging #37 deploys to clients through GitHub Pages within about a minute. **Never push to `main` directly.**
 
 ## Done this session (PR #37, oldest first)
 
@@ -58,8 +50,7 @@ build step.
 
 ## Waiting on Chris
 
-- **Review and merge #37, then #36.** A Safari and phone check before #36 is worth the five
-  minutes.
+- **Merge #37.** A Safari and phone check first is worth the five minutes.
 - **Contact address:** does `hello@chidulyproductions.com` still receive mail? `notify-dj`
   sends to a `chiduly.com` address instead.
 - **Dashboard redesign:** needs answers to four questions before anything is built.
@@ -72,7 +63,7 @@ build step.
   Past groups, and each row shows days until the wedding, the progress count and an
   unread-note marker. Rarer actions would move into a client detail panel, together with the
   per-client audio list.
-- **Netlify:** disconnect the Netlify site in its dashboard, then the legacy `netlify/`
+- **Netlify:** disconnect the Netlify site (`clinquant-starlight-9bcdfa`) in its dashboard, then the legacy `netlify/`
   functions can be deleted.
 
 ## Next up (no decisions needed)
