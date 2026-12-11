@@ -102,3 +102,10 @@ Let a wedding planner be a read-only member of a wedding. Deferred 2026-12-10 as
 **Depends on:** Client portal phases 1–3
 
 Extend the portal beyond weddings (corporate, private events). Deferred 2026-12-10: weddings first.
+
+## Supabase: Stop the Free-Tier Pause Before Couples Sign In
+**Priority:** P1 | **Effort:** S
+**Depends on:** a decision from Chris (cost)
+**Deferred because:** found 2026-12-11 while resuming client portal phase 1; it is a billing call.
+
+The project paused for inactivity and stayed paused from about 2026-10-19 until Chris resumed it on 2026-12-11, taking the music pages and admin down. `.github/workflows/keepalive.yml` pinged `clients` every 3 days and still did not prevent it (its last success was 2026-10-16; every run since failed with curl exit 6, host not found). Supabase's docs say only the Pro plan guarantees no inactivity pause. Decide before the first couple is invited to the portal: upgrade to Pro, or change the keep-alive to do real reads that count as activity and alert loudly when it fails.
