@@ -1,70 +1,62 @@
 # TODOS
 
-## PR2: Spotify Folder Export
-**Priority:** P2 | **Effort:** L (human: ~1 week / CC: ~45 min)
-**Depends on:** PR1 core rebuild complete + Spotify developer app approved
-
-Export the wedding music program to Spotify. Each wedding moment becomes a Spotify playlist with the selected song. Requires Spotify developer app registration, OAuth user authorization flow, and Spotify Web API playlist creation calls. Build an /admin/spotify-export page with OAuth connect button and per-client export action. The DJ authenticates their Spotify account once, then can export any client's program.
-
-**Context:** This was accepted in the CEO review (Expansion #10) but split from PR1 because Spotify developer app approval may not be instant.
-
-## PR2: Email Notifications on Client Updates
-**Priority:** P2 | **Effort:** M (human: ~3 days / CC: ~20 min)
-**Depends on:** PR1 core rebuild complete + email service account (Resend free tier recommended)
-
-Notify the DJ when a client saves or updates a music selection. Implementation options: (a) Supabase database webhook → Resend API, or (b) Supabase Edge Function trigger on wedding_selections INSERT/UPDATE. Should batch/debounce notifications to avoid spamming (e.g., one email per client per 15 minutes summarizing changes).
-
-**Context:** This was accepted in the CEO review (Expansion #9). Split from PR1 because it requires email service integration.
-
-## Client Portal: Print Styles
-**Priority:** P3 | **Effort:** S (human: ~2 hours / CC: ~5 min)
-**Depends on:** Aesthetic overhaul complete
-
-Add `@media print` styles so clients can print the wedding program. Current glassmorphism and gradient backgrounds won't render on paper. Black text on white, clean Playfair Display serif, no animations.
-
-## Client Portal: Save/Loading State Styling
-**Priority:** P2 | **Effort:** S (human: ~1 hour / CC: ~10 min)
-**Depends on:** Aesthetic overhaul complete
-
-Design and add explicit styling for intermediate save states (saving in-progress, network error) to the saved pill component. Current spec only covers the "saved" success state. Error state needs distinct styling — not rose gold, something clearly different.
-
-## Client Portal: Lock Overlay Font Alignment
-**Priority:** P3 | **Effort:** S (human: ~30 min / CC: ~5 min)
-**Depends on:** Aesthetic overhaul complete
-
-The lock overlay uses inline `style=""` with Bodoni Moda/Raleway. After the aesthetic overhaul, the overlay will use old fonts while the rest of the page uses Playfair Display/DM Sans. Update inline styles on `#locked-overlay` to match the new font stack.
-
-## Client Portal: Progress Indicator
-**Priority:** P3 | **Effort:** S
-**Depends on:** Aesthetic overhaul complete
-
-Add a progress indicator to the client portal showing how many moments have been selected out of the total. Style TBD — could be a ring, bar, or counter. Should update live as clients make selections.
-
 ## Client Portal: Admin Dashboard Redesign
 **Priority:** P3 | **Effort:** L
-**Depends on:** Aesthetic overhaul complete
+**Depends on:** nothing (the client-portal aesthetic overhaul has landed)
 
 Bring admin.html into the same aesthetic family as the redesigned client portal. Target audience: other wedding DJs if/when this becomes a product.
 
-## Post-Deploy: Decommission Original Site
-**Priority:** P1 (after PR1 deployed) | **Effort:** S (human: ~2 hours / CC: ~10 min)
-**Depends on:** PR1 deployed to Vercel + validated with at least 2 real clients
+## Remove the Legacy Netlify Functions
+**Priority:** P3 | **Effort:** S (human: ~30 min / CC: ~5 min)
+**Depends on:** Chris disconnecting the Netlify site in the Netlify dashboard
 
-Clean up the original infrastructure: remove Netlify functions (save-selection.js, load-selections.js, spotify.js), archive original HTML files, decommission Supabase edge functions (save-selection, load-selections), update DNS if applicable, and remove netlify.toml.
+`netlify/functions/load-selections.js` and `save-selection.js` are old copies that no page calls. The client page uses the **Supabase** functions of the same names, which must stay. A Netlify site (`clinquant-starlight-9bcdfa`) is still connected to this repo and redeploys a second public copy of the site on every push, but clients don't use it. Once that site is disconnected, delete `netlify/` and `netlify.toml` and drop the Netlify references in `CLAUDE.md`.
 
-**Context:** Both sites hit the same Supabase DB. Running them in parallel during migration is safe, but leaving both live long-term risks confusion and stale behavior.
+**Context:** This entry used to be "Decommission Original Site". It assumed a Next.js/Vercel rebuild (`REBUILD-PLAN.md`) that never shipped, and it listed the Supabase `load-selections` / `save-selection` functions for removal. Those are now the live load and save path, so removing them would break the portal. Rewritten 2026-11-04.
 
 ## Admin: Per-Client Uploaded Audio Listing
 **Priority:** P3 | **Effort:** S
-**Depends on:** Custom audio upload shipped
+**Depends on:** nothing (custom audio upload has shipped)
 
 Add an "Uploaded audio" list to each client in admin.html — every section with an `audio_url`, labelled by moment, with download links — so every custom edit for one wedding can be pulled in one pass instead of scrolling the client portal. Deferred from the custom-audio-upload design (2026-08-05); portal-level download was enough to ship.
 
-## Storage: Watch the client-audio bucket
-**Priority:** P3 | **Effort:** S
-**Depends on:** Custom audio upload shipped
+## Storage: Scope or Cap client-audio Uploads
+**Priority:** P3 | **Effort:** S–M
+**Depends on:** nothing
 
-The `client-audio` bucket accepts anon uploads (the anon key is public), capped at 25 MB per file but not in total, against a 1 GB free-tier ceiling. No monitoring exists. Worth either a periodic size check or scoping uploads to a client-key-prefixed path so abuse can be traced and rate-limited. Raised in the Task 1 code-quality review.
+The `client-audio` bucket accepts anon uploads (the anon key is public). Each file is capped at 25 MB, but nothing caps the total against the **500 MB budget** (Chris's call, 2026-11-04). The daily `storage-watch` workflow (2026-11-05) now reports usage and unreferenced files, and fails at 400 MB, so overuse is noticed but not prevented. Remaining options, if abuse ever shows up in that report:
+- scope uploads to a client-key-prefixed path, so abuse can be traced and rate-limited;
+- a hard cap through a storage policy, which needs a migration.
+
+## Client Portal: Lock Overlay Palette
+**Priority:** P3 | **Effort:** S (CC: ~5 min)
+**Depends on:** nothing
+
+`#locked-overlay` uses inline pre-overhaul colours (`#a07840` gold, `#1a1218`, `#7a7275`, `#b06878`) on a cream `rgba(245,240,234,0.97)` backdrop. Its fonts were aligned with the overhaul (2026-11-03) but its colours were not. Swap them for the `:root` tokens (`--blush`, `--charcoal`, `--muted`) and check the result against the dark page behind it.
+
+## Client Page: Find Brochure Lines by Id, Not Label
+**Priority:** P2 | **Effort:** S (human: ~1 hr / CC: ~15 min)
+**Depends on:** nothing
+
+`updateProgram`, `clearSelection` and `initMakeSelectionLinks` in `spotify-selections.html` find a brochure line by its visible label. If a couple names a custom moment the same as a standard one (now more likely, since "The Kiss" was renamed "Recessional"), both lines show the same song, and clearing one clears both. Look lines up with `getElementById('brochure-' + sectionId)` instead. No live couple was affected when checked on 2026-12-11 (0 of 3 custom moments collide). Found in the /review of PRs #36 + #37.
+
+## Client Page: Save-Pill and Progress Edge Cases
+**Priority:** P3 | **Effort:** S
+**Depends on:** nothing
+
+From the /review of PRs #36 + #37 (2026-12-11). None was hitting live data when checked; deferred so the review could merge.
+- Notes autosave and the song save share one `<id>-saved` pill, so a successful note save can hide a failed link save. Give notes their own pill, or don't let a "saved" state replace an error set by the other save.
+- `saveSelection` sets `savedLinks[sid] = true` after its upsert without checking whether the moment was cleared in the meantime, so the progress count can run one high. Ignore stale save results.
+- `loadSelections` puts any stored `audio_url` into `audioUrls`, including ones `renderAudio` refuses, so a junk URL counts as "selected". Only set it when `isTrustedAudioUrl` passes.
+- A hung upsert leaves the "Saving…" pill pulsing forever. Race it against a ~15 s timeout that shows the error state.
+- The retired Ceremony Exit section reappears only when it has a link or audio. A notes-only row would load into a hidden section (0 such rows on 2026-12-11).
+- Custom-moment placement with `anchor_before` depends on row order when one custom moment anchors before another, or before a standard section that itself moves. Confirm `load-selections` returns `anchor_before`.
+
+## Edge Functions: Redeploy for the "Recessional" Label
+**Priority:** P2 | **Effort:** S
+**Depends on:** client portal phase 1 Task 6 (it redeploys functions anyway)
+
+`notify-dj` and `spotify-export` in the repo say "Recessional" for `the-kiss`, but the deployed versions (2026-08-11 and 2026-07-31) still say "The Kiss". DJ emails and Spotify exports keep the old name until they are redeployed. Check the deployed code against the repo before redeploying, in case they have drifted.
 
 ## Check `save-selection` for silent failures
 **Priority:** P2 | **Effort:** S (human: ~1 hour / CC: ~15 min)
@@ -77,23 +69,6 @@ upsert without `on_conflict` 409s on the unique constraint. If that applies here
 existing custom-moment definition fails without the client page knowing. **Unverified:** test by
 saving the same custom moment twice against a throwaway `client_key` and reading the row back.
 
-## Merge or close PR #36 (8 commits not live)
-**Priority:** P2 | **Effort:** S
-**Deferred because:** found 2026-10-08; these are unfinished feature decisions, not a docs matter.
-
-Branch `fix/brochure-redundancy-and-date` holds 8 commits from 2026-08-15 to 08-24 that are not
-on `main`, so clients do not see them: the brochure credit and date fixes, the Recessional rename,
-the Grand Entrance sample card, custom moments anchoring into the program run, and per-client
-section reordering. Six of the eight had never been pushed until 2026-10-08. PR #36 is still open.
-
-## Retire the legacy Netlify copy
-**Priority:** P3 | **Effort:** S
-**Deferred because:** found 2026-10-08; harmless today.
-
-Netlify site `clinquant-starlight-9bcdfa` is still connected to this repo and redeploys a second
-public copy of the site on every push, along with the unused `netlify/functions/`. Nothing calls
-it. Disconnect the site in Netlify, then delete `netlify/` and `netlify.toml`.
-
 ## Decide whether this repo should stay public
 **Priority:** P2 | **Effort:** S
 **Deferred because:** found 2026-10-08; a policy call for Chris.
@@ -102,4 +77,3 @@ The repo is public and GitHub Pages serves every file, including `CLAUDE.md`, wh
 that RLS is off on `wedding_selections` and that anyone can upload to the `client-audio` bucket.
 GitHub Pages on a private repo needs a paid plan; the alternative is moving hosting to Netlify
 (already connected) and making the repo private.
-
