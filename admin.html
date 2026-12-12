@@ -1084,12 +1084,13 @@
       // Send email notification
       btn.textContent = 'Sending email...';
       try {
+        const { data: { session } } = await sb.auth.getSession();
         const emailRes = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/send-reply-email', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'apikey': SUPABASE_ANON_KEY,
-            'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
+            'Authorization': 'Bearer ' + (session?.access_token || '')
           },
           body: JSON.stringify({ clientEmail, clientName, replyText: text })
         });
@@ -1393,9 +1394,14 @@
       btn.disabled = true;
 
       try {
+        const { data: { session } } = await sb.auth.getSession();
         const res = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/spotify-export', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + (session?.access_token || '')
+          },
           body: JSON.stringify({ client_key: clientKey, client_name: clientName }),
         });
 
