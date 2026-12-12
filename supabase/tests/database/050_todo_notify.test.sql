@@ -48,8 +48,10 @@ select todo_edit((select id from todos where body = 'Pick first dance'), 'Pick f
 reset role;
 select is((select count(*) from net.http_request_queue)::int, 3, 'add, done, reopened send; edit does not');
 select is((select convert_from(body,'utf8')::jsonb->>'event' from net.http_request_queue order by id limit 1), 'added', 'first is added');
-select is((select convert_from(body,'utf8')::jsonb->>'by' from net.http_request_queue order by id limit 1), 'Ana', 'added carries the member name');
-select is((select convert_from(body,'utf8')::jsonb->>'couple' from net.http_request_queue order by id limit 1), 'Ana & Ben', 'couple name in payload');
+select is((select convert_from(body,'utf8')::jsonb from net.http_request_queue order by id limit 1),
+  jsonb_build_object('todo_id', (select id from todos where body = 'Pick first dance song'), 'event', 'added'),
+  'payload is exactly todo_id and event');
+select is((select count(*) from net.http_request_queue where convert_from(body,'utf8') like '%Pick first dance%' or convert_from(body,'utf8') like '%Ana%')::int, 0, 'no to-do text or names in any payload');
 select is((select array_agg(convert_from(body,'utf8')::jsonb->>'event' order by id) from net.http_request_queue), array['added','done','reopened'], 'event order');
 select ok((select bool_and(url like '%/functions/v1/notify-todo') from net.http_request_queue), 'posts to notify-todo');
 
