@@ -1,5 +1,6 @@
 begin;
 select no_plan();
+alter table public.todos disable trigger notify_chris_on_todo_change;
 
 -- Membership needs confirmed auth.users rows (Ruling R14).
 insert into auth.users (id, email, email_confirmed_at) values
@@ -91,5 +92,6 @@ select throws_ok($$ select todo_edit(current_setting('t.reowned')::uuid, 'x', nu
 select throws_ok($$ select todo_delete(current_setting('t.reowned')::uuid) $$, '42501', null, 're-owned item: creator cannot delete');
 reset role;
 
+alter table public.todos enable trigger notify_chris_on_todo_change;
 select * from finish();
 rollback;
