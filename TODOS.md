@@ -119,3 +119,9 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 - pg_net's functions live in schema `net`, and `net.http_post` takes a jsonb body. The production trigger `notify_dj_on_selection_change` calls `pg_net.http_post` with a text body, so it always fails silently. Only 1 of 10 clients has `last_notified_at` set (2026-04-04). Drop or replace that trigger when the summary ships.
 - Never let an anon-callable function email text taken from its request. Read the data from the database instead, and escape it in the email.
 - Run `create extension if not exists pg_net with schema extensions;` if anything still calls pg_net in production.
+
+## Client Page: Guard decodeURIComponent in audioPathFromUrl
+**Priority:** P3 | **Effort:** S
+**Deferred because:** found 2026-12-11 by the adversarial review of PR #38; pre-existing, not part of that change.
+
+`audioPathFromUrl` in `spotify-selections.html` calls `decodeURIComponent` without a try/catch. A malformed `%` in a stored `audio_url` throws inside `deleteAudioObject`, which skips the "Save failed" message or the cleanup after it. `scripts/storage-watch.js` already guards the same call; do the same here.
