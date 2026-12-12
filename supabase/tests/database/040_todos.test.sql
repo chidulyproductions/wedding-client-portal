@@ -32,6 +32,10 @@ insert into todos (client_id, owner, body, created_by) values
 select throws_ok($$ insert into todos (client_id, owner, body, private, created_by)
   values ('00000000-0000-0000-0000-0000000000c1', 'couple', 'x', true, 'chris') $$, '23514', null, 'couple items cannot be private');
 
+-- A to-do in the other wedding, so the isolation check below can actually fail.
+insert into todos (client_id, owner, body, created_by) values
+  ('00000000-0000-0000-0000-0000000000c2', 'couple', 'Other wedding item', 'template');
+
 -- Ana (member)
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","email":"ana@test.invalid","role":"authenticated"}', true);
@@ -47,6 +51,9 @@ select lives_ok($$ select todo_edit((select id from todos where body = 'Send tim
 select throws_ok($$ select todo_add('00000000-0000-0000-0000-0000000000c2', 'sneaky', null) $$, '42501', null, 'cannot add to another wedding');
 select throws_ok($$ select todo_add('00000000-0000-0000-0000-0000000000c1', '   ', null) $$, '23514', null, 'blank item rejected');
 select throws_ok($$ update todos set body = 'direct' $$, '42501', null, 'no direct writes');
+select throws_ok($$ select admin_todo_upsert(null, '00000000-0000-0000-0000-0000000000c1', 'couple', 'x', null, false) $$, '42501', null, 'member cannot call admin_todo_upsert');
+select throws_ok($$ select admin_todo_set_done((select id from todos where body = 'Confirm load-in'), true) $$, '42501', null, 'member cannot call admin_todo_set_done');
+select throws_ok($$ select admin_todo_delete((select id from todos where body = 'Confirm load-in')) $$, '42501', null, 'member cannot call admin_todo_delete');
 reset role;
 
 -- Ben cannot edit or delete Ana's item, but can check Couple items
@@ -67,6 +74,21 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","email":"chris@test.invalid","role":"authenticated"}', true);
 select ok((select count(*) from todos where private) = 1, 'admin sees private items');
+select lives_ok($$ select admin_todo_upsert(null, '00000000-0000-0000-0000-0000000000c1', 'chris', 'Admin made', null, false) $$, 'admin calls admin_todo_upsert');
+select lives_ok($$ select admin_todo_set_done((select id from todos where body = 'Admin made'), true) $$, 'admin calls admin_todo_set_done');
+select lives_ok($$ select admin_todo_delete((select id from todos where body = 'Admin made')) $$, 'admin calls admin_todo_delete');
+-- Chris re-owns Ana's item to himself and makes it private
+select lives_ok($$ select admin_todo_upsert((select id from todos where body = 'Send final timeline'),
+  '00000000-0000-0000-0000-0000000000c1', 'chris', 'Send final timeline', null, true) $$, 'admin re-owns an item');
+reset role;
+
+-- Ana can no longer touch the re-owned item. The id is looked up as postgres first:
+-- under RLS she cannot see the now-private row, and a null id would fail for the wrong reason.
+select set_config('t.reowned', (select id::text from todos where body = 'Send final timeline'), false);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","email":"ana@test.invalid","role":"authenticated"}', true);
+select throws_ok($$ select todo_edit(current_setting('t.reowned')::uuid, 'x', null) $$, '42501', null, 're-owned item: creator cannot edit');
+select throws_ok($$ select todo_delete(current_setting('t.reowned')::uuid) $$, '42501', null, 're-owned item: creator cannot delete');
 reset role;
 
 select * from finish();

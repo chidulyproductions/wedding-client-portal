@@ -128,7 +128,8 @@ declare t public.todos; r public.todos;
 begin
   select * into t from public.todos where id = p_id;
   if t.id is null or not public.is_member_of_client(t.client_id)
-     or t.created_by <> public.jwt_email() then
+     or t.created_by <> public.jwt_email()
+     or t.owner <> 'couple' or t.private then  -- Chris may re-own an item; then it is his, read-only to the couple
     raise exception 'not allowed' using errcode = '42501';
   end if;
   update public.todos set body = btrim(coalesce(p_body, '')), due_date = p_due
@@ -142,7 +143,8 @@ declare t public.todos;
 begin
   select * into t from public.todos where id = p_id;
   if t.id is null or not public.is_member_of_client(t.client_id)
-     or t.created_by <> public.jwt_email() then
+     or t.created_by <> public.jwt_email()
+     or t.owner <> 'couple' or t.private then  -- Chris may re-own an item; then it is his, read-only to the couple
     raise exception 'not allowed' using errcode = '42501';
   end if;
   delete from public.todos where id = p_id;
