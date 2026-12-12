@@ -3297,7 +3297,10 @@
 
       showAudioStatus(sectionId, 'Uploading…', false);
       // Uploads live under the wedding's own folder; the storage rules check it.
-      const objectPath = getClientKey() + '/' + crypto.randomUUID() + '.' + audioFileExt(file.name);
+      // Same transform as the derived key, so an explicit ?client_key= can't put
+      // '/', '?', '%' or '#' into the object path.
+      const folder = getClientKey().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+      const objectPath = folder + '/' + crypto.randomUUID() + '.' + audioFileExt(file.name);
 
       const { error: upErr } = await sb.storage
         .from(AUDIO_BUCKET)
