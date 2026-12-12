@@ -7,7 +7,7 @@ const SPOTIFY_REDIRECT_URI = Deno.env.get("SPOTIFY_REDIRECT_URI")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
-const ADMIN_URL = "https://chidulyproductions.github.io/wedding-client-portal/admin.html";
+const ADMIN_URL = "https://clients.chiduly.com/admin";
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
