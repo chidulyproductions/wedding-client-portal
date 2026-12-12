@@ -8,6 +8,16 @@ export function linkErrorFromHash(hash) {
   return p.get("error_code") === "otp_expired" ? "expired" : "error";
 }
 
+// What to tell someone who asked for a sign-in link. 400/422 (unknown address,
+// sign-ups off) stay neutral so the page never reveals who is a client; a rate
+// limit and a real send failure (5xx, or no HTTP status at all = network) do not.
+export function signinOutcome(error) {
+  if (!error) return "sent";
+  if (error.status === 429) return "rate-limited";
+  if (!error.status || error.status >= 500) return "failed";
+  return "sent";
+}
+
 export function pickWedding(weddings, requestedId) {
   if (!weddings.length) return { none: true };
   const asked = requestedId && weddings.find((w) => w.client_id === requestedId);

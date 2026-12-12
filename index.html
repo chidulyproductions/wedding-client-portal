@@ -23,7 +23,7 @@
   <p class="msg" id="msg" role="status" aria-live="polite"></p>
 </main>
 <script type="module">
-  import { getClient, safeNext } from "/assets/portal/session.js";
+  import { getClient, safeNext, signinOutcome } from "/assets/portal/session.js";
   import { SITE_ORIGIN } from "/assets/portal/config.js";
 
   const sb = getClient();
@@ -54,9 +54,13 @@
     });
     btn.disabled = false;
     // Same message whether or not the address belongs to a client, so this
-    // page never reveals who Chris works with. Only a rate limit is different.
-    if (error && error.status === 429) {
+    // page never reveals who Chris works with. A rate limit and a real send
+    // failure (server or network error) are different: say the link was not sent.
+    const outcome = signinOutcome(error);
+    if (outcome === "rate-limited") {
       msg.className = "msg error"; msg.textContent = "Too many tries just now. Wait a few minutes and try again.";
+    } else if (outcome === "failed") {
+      msg.className = "msg error"; msg.textContent = "We couldn't send the link just now. Nothing was sent. Please try again in a few minutes.";
     } else {
       msg.className = "msg";
       msg.textContent = "If that email is on a wedding, a sign-in link is on its way. Check your inbox (and spam).";

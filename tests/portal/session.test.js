@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { linkErrorFromHash, pickWedding, safeNext } from "../../assets/portal/session.js";
+import { linkErrorFromHash, pickWedding, safeNext, signinOutcome } from "../../assets/portal/session.js";
 
 Deno.test("expired link is recognised", () => {
   assertEquals(linkErrorFromHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), "expired");
@@ -35,4 +35,15 @@ Deno.test("safeNext rejects off-origin and sign-in targets", () => {
   for (const bad of ["//evil.test", "/\\evil.test", "/\t/evil.test", "/\n/evil.test", "https://evil.test/x", "/", "/index.html", "", null, undefined]) {
     assertEquals(safeNext(bad, O), "/home", String(bad));
   }
+});
+
+Deno.test("sign-in request outcome: only a real send failure is reported as one", () => {
+  assertEquals(signinOutcome(null), "sent");
+  assertEquals(signinOutcome({ status: 429 }), "rate-limited");
+  assertEquals(signinOutcome({ status: 400 }), "sent"); // unknown address / sign-ups off: stay neutral
+  assertEquals(signinOutcome({ status: 422 }), "sent");
+  assertEquals(signinOutcome({ status: 500 }), "failed");
+  assertEquals(signinOutcome({ status: 503 }), "failed");
+  assertEquals(signinOutcome({ status: 0, name: "AuthRetryableFetchError" }), "failed");
+  assertEquals(signinOutcome({ message: "Failed to fetch" }), "failed"); // network error: no status
 });

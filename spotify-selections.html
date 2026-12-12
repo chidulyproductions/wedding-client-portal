@@ -2101,11 +2101,16 @@
       const status = statusRes.error ? null : (statusRes.data && statusRes.data[0]) || null;
       const { data: { session } } = await sb.auth.getSession();
       let isMember = false;
+      let isAdmin = false;
       if (status && status.portal_on && session) {
         const m = await sb.rpc('is_member', { p_client_key: key });
         isMember = !m.error && m.data === true;
+        if (!isMember) {
+          const a = await sb.rpc('is_admin');
+          isAdmin = !a.error && a.data === true;
+        }
       }
-      const mode = decideMode({ status, hasSession: !!session, isMember });
+      const mode = decideMode({ status, hasSession: !!session, isMember, isAdmin });
       if (mode === 'signin') {
         location.replace('/?next=' + encodeURIComponent(location.pathname + location.search));
         return new Promise(() => {});
