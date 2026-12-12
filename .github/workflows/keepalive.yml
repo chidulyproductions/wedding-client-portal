@@ -24,11 +24,13 @@ jobs:
             echo "::error::SUPABASE_ANON_KEY secret is not set. Add it in repo Settings -> Secrets and variables -> Actions."
             exit 1
           fi
-          # A real query against an existing table counts as project activity.
+          # A real query counts as project activity. An RPC is used because anon can
+          # no longer read clients (an empty 200 would not prove the query ran).
           code=$(curl -s -o /dev/null -w "%{http_code}" \
             -H "apikey: $SUPABASE_ANON_KEY" \
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "$SUPABASE_URL/rest/v1/clients?select=id&limit=1")
+            -X POST -H "Content-Type: application/json" -d '{}' \
+            "$SUPABASE_URL/rest/v1/rpc/keepalive")
           echo "Supabase REST responded HTTP $code"
           # 2xx = healthy. Anything else (incl. a pause/DNS failure) fails the run so it surfaces.
           case "$code" in
