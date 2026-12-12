@@ -48,3 +48,8 @@ Same audit found Martin Garrix "Wherever You Are" and John Summit "Where You Are
 **What didn't work:** Treating the first failure as final. The Stringspace bride-walk track failed once and succeeded on a plain retry with no changes.
 **What worked:** Retry before reporting failure. But cap it — ISOxo "FUCK THE SPEAKERZ UP" failed 4 spotdl attempts on the same YouTube Music video ID, then 3 alternate YouTube uploads (one age-gated needing cookies, two blocked by YouTube's SABR streaming). That one is genuinely unavailable and needs a **DMS Wishlist** add.
 **Note for next time:** Retry once or twice. If every attempt fails on the *same* source ID, it's terminal — fall through the source chain rather than looping. Never keep a sub-320 YouTube file to close the gap.
+
+## Dumping the production database (supabase db dump) under Colima
+**What didn't work:** `supabase db dump --linked` failed with "Network is unreachable": pg_dump runs in a Docker container, and Colima's VM has no IPv6, so it can't reach the direct DB host. Two runs then failed with "password authentication failed for user postgres" because the database password (separate from the Supabase account login and the admin page login) wasn't known.
+**What worked:** reset the database password in the dashboard (Project Settings → Database), then run `_backups/run-dumps.sh`, which reads the password hidden in the terminal and dumps through the IPv4 session pooler (`aws-1-us-east-2.pooler.supabase.com:5432`, user `postgres.<project-ref>`).
+**Note for next time:** three different passwords exist: Supabase account, admin page (a Supabase Auth user), database. Only direct DB tools need the database one. Also, under Colima start the local stack with `supabase start -x vector`.
