@@ -25,3 +25,10 @@ npm-debug.log*
 
 # Personal notes
 *.rtf
+# Client data exports. This repo is public: these must never be committed.
+_backups/
+# Cloudflare Pages build output
+dist/
+# Local Supabase
+supabase/.branches/
+supabase/.temp/
