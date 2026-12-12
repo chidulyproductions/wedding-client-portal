@@ -109,3 +109,13 @@ Extend the portal beyond weddings (corporate, private events). Deferred 2026-12-
 **Deferred because:** found 2026-12-11 while resuming client portal phase 1; it is a billing call.
 
 The project paused for inactivity and stayed paused from about 2026-10-19 until Chris resumed it on 2026-12-11, taking the music pages and admin down. `.github/workflows/keepalive.yml` pinged `clients` every 3 days and still did not prevent it (its last success was 2026-10-16; every run since failed with curl exit 6, host not found). Supabase's docs say only the Pro plan guarantees no inactivity pause. Decide before the first couple is invited to the portal: upgrade to Pro, or change the keep-alive to do real reads that count as activity and alert loudly when it fails.
+
+## Notifications: One Monthly Summary Email to Chris
+**Priority:** P2 | **Effort:** M
+**Depends on:** client portal phase 1 live (the `todos` table and the selections audit log)
+**Deferred because:** Chris decided on 2026-12-11 that he wants one summary email a month, not one email per change, for both music picks and couple to-dos. Phase 1's per-change to-do email (plan Task 12) was built, reviewed and then reverted (commits a7e33ba and c5a3abc, reverted in ba725ae and ff95cb1).
+
+Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Function once a month. The function reads the month's changes with the service role (`wedding_selections_audit` for music picks; `todos` rows added or ticked off by couples) and sends Chris a single email grouped by wedding. Nothing goes to clients. Lessons from the reverted per-change version, which the review found:
+- pg_net's functions live in schema `net`, and `net.http_post` takes a jsonb body. The production trigger `notify_dj_on_selection_change` calls `pg_net.http_post` with a text body, so it always fails silently. Only 1 of 10 clients has `last_notified_at` set (2026-04-04). Drop or replace that trigger when the summary ships.
+- Never let an anon-callable function email text taken from its request. Read the data from the database instead, and escape it in the email.
+- Run `create extension if not exists pg_net with schema extensions;` if anything still calls pg_net in production.
