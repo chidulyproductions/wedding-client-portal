@@ -12,10 +12,16 @@ revoke all on public.admins from anon, authenticated;
 -- The brochure derives the key in JS:
 --   (name + '-' + date).toLowerCase().replace(/[^a-z0-9-]/g, '-')
 -- Stored here so security rules can join wedding_selections to a wedding.
+-- JS regexes without the u flag work on UTF-16 code units, so a character outside
+-- the Basic Multilingual Plane (emoji, some CJK) is two units and becomes TWO dashes.
+-- Replace those with '--' first. An empty name falls back to 'default' like
+-- `params.get('name') || 'default'` (whitespace-only names do not).
 create or replace function public.derive_client_key(p_name text, p_date date)
 returns text language sql immutable as $$
   select regexp_replace(
-    lower(coalesce(p_name, 'default') || '-' || coalesce(to_char(p_date, 'YYYY-MM-DD'), 'nodate')),
+    regexp_replace(
+      lower(coalesce(nullif(p_name, ''), 'default') || '-' || coalesce(to_char(p_date, 'YYYY-MM-DD'), 'nodate')),
+      '[\U00010000-\U0010FFFF]', '--', 'g'),
     '[^a-z0-9-]', '-', 'g')
 $$;
 
@@ -54,6 +60,8 @@ create unique index if not exists client_members_one_active
 create index if not exists client_members_email_idx on public.client_members (email);
 alter table public.client_members enable row level security;
 
+-- Membership functions also require auth.users.email_confirmed_at: signup is open and
+-- the JWT email claim alone is not proof of owning the address.
 create or replace function public.jwt_email()
 returns text language sql stable as $$
   select lower(coalesce(auth.jwt() ->> 'email', ''))
@@ -73,6 +81,9 @@ returns boolean language sql stable security definer set search_path = public as
     where c.client_key = p_client_key
       and m.email = public.jwt_email()
       and public.jwt_email() <> ''
+      and exists (select 1 from auth.users u
+                  where u.id = auth.uid() and u.email_confirmed_at is not null
+                    and lower(u.email) = m.email)
       and m.removed_at is null
       and c.portal_on
       and c.deleted_at is null)
@@ -87,6 +98,9 @@ returns boolean language sql stable security definer set search_path = public as
     where c.id = p_client_id
       and m.email = public.jwt_email()
       and public.jwt_email() <> ''
+      and exists (select 1 from auth.users u
+                  where u.id = auth.uid() and u.email_confirmed_at is not null
+                    and lower(u.email) = m.email)
       and m.removed_at is null
       and c.portal_on
       and c.deleted_at is null)
@@ -118,6 +132,9 @@ language sql stable security definer set search_path = public as $$
   join public.client_members m on m.client_id = c.id
   where m.email = public.jwt_email()
     and public.jwt_email() <> ''
+    and exists (select 1 from auth.users u
+                where u.id = auth.uid() and u.email_confirmed_at is not null
+                  and lower(u.email) = m.email)
     and m.removed_at is null
     and c.portal_on
     and c.deleted_at is null

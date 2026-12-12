@@ -2,8 +2,11 @@ begin;
 select no_plan();
 
 -- Fixtures (fake people only; never real clients)
-insert into auth.users (id, email) values
-  ('00000000-0000-0000-0000-0000000000a1', 'chris@test.invalid');
+insert into auth.users (id, email, email_confirmed_at) values
+  ('00000000-0000-0000-0000-0000000000a1', 'chris@test.invalid', now()),
+  ('00000000-0000-0000-0000-0000000000b1', 'ben@test.invalid', now()),
+  ('00000000-0000-0000-0000-0000000000a2', 'ana@test.invalid', now()),
+  ('00000000-0000-0000-0000-0000000000b2', 'unconf@test.invalid', null);
 insert into public.admins (user_id) values ('00000000-0000-0000-0000-0000000000a1');
 
 insert into public.clients (id, name, wedding_date, email, portal_on)
@@ -24,6 +27,12 @@ select is((select client_key from clients where id = '00000000-0000-0000-0000-00
           'ana---benji-2027-06-05', 'trigger updates client_key on rename');
 update clients set name = 'Ana & Ben' where id = '00000000-0000-0000-0000-0000000000c1';
 
+-- Matches JS output exactly (computed with node). Emoji is two UTF-16 units -> two dashes
+select is(derive_client_key('Ana 💍 Ben', '2027-06-05'), 'ana----ben-2027-06-05', 'emoji becomes two dashes like JS');
+select is(derive_client_key('', '2027-06-05'), 'default-2027-06-05', 'empty name falls back to default like JS');
+select is(derive_client_key('   ', '2027-06-05'), '----2027-06-05', 'whitespace name is not default, like JS');
+select is(derive_client_key(null, null), 'default-nodate', 'nulls fall back');
+
 -- Emails are stored lowercased
 select throws_ok($$ insert into client_members (client_id, email, display_name)
   values ('00000000-0000-0000-0000-0000000000c1', 'Mixed@Test.invalid', 'X') $$,
@@ -42,6 +51,21 @@ select ok(not is_admin(), 'ben is not admin');
 select ok(is_member('ana---ben-2027-06-05'), 'ben is a member (email case-insensitive)');
 select is((select count(*) from my_weddings())::int, 1, 'ben sees one wedding');
 select is((select client_key from my_weddings()), 'ana---ben-2027-06-05', 'and it is his');
+reset role;
+
+-- Unconfirmed email never counts as membership (signup is open)
+insert into public.client_members (client_id, email, display_name)
+  values ('00000000-0000-0000-0000-0000000000c1', 'unconf@test.invalid', 'Unconf');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","email":"unconf@test.invalid","role":"authenticated"}', true);
+select ok(not is_member('ana---ben-2027-06-05'), 'unconfirmed email: not a member');
+select ok(not is_member_of_client('00000000-0000-0000-0000-0000000000c1'), 'unconfirmed email: not member of client');
+select is((select count(*) from my_weddings())::int, 0, 'unconfirmed email: no weddings');
+reset role;
+-- A confirmed user whose claim email differs from their auth.users email is not a member
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","email":"ben@test.invalid","role":"authenticated"}', true);
+select ok(not is_member('ana---ben-2027-06-05'), 'claim email must match the user row');
 reset role;
 
 -- Switching off removes membership
