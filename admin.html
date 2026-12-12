@@ -1084,23 +1084,25 @@
       // Send email notification
       btn.textContent = 'Sending email...';
       try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session?.access_token) throw new Error('Admin session expired. Please log in again.');
         const emailRes = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/send-reply-email', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'apikey': SUPABASE_ANON_KEY,
-            'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
+            'Authorization': 'Bearer ' + (session?.access_token || '')
           },
           body: JSON.stringify({ clientEmail, clientName, replyText: text })
         });
         const result = await emailRes.json();
         if (!emailRes.ok) {
-          btn.textContent = '✓ Saved (email failed: ' + (result.error || 'unknown') + ')';
+          btn.textContent = '✓ Saved (email failed: ' + (result.error || result.msg || result.message || emailRes.status) + ')';
           setTimeout(() => { btn.textContent = 'Send Reply'; btn.disabled = false; }, 4000);
           return;
         }
       } catch (e) {
-        btn.textContent = '✓ Saved (email failed)';
+        btn.textContent = '✓ Saved (email failed' + (e && e.message ? ': ' + e.message : '') + ')';
         setTimeout(() => { btn.textContent = 'Send Reply'; btn.disabled = false; }, 3000);
         return;
       }
@@ -1393,9 +1395,15 @@
       btn.disabled = true;
 
       try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session?.access_token) { alert('Admin session expired. Please log in again.'); return; }
         const res = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/spotify-export', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': 'Bearer ' + (session?.access_token || '')
+          },
           body: JSON.stringify({ client_key: clientKey, client_name: clientName }),
         });
 
@@ -1405,7 +1413,7 @@
           if (data.missing && data.missing.length > 0) {
             alert(`Export blocked — missing songs for:\n\n${data.missing.join('\n')}\n\nFill in or remove these sections first.`);
           } else {
-            alert(`Export failed: ${data.error}`);
+            alert(`Export failed: ${data.error || data.msg || data.message || res.status}`);
           }
           return;
         }
