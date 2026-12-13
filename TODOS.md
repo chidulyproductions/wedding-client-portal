@@ -93,10 +93,3 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 
 - A couple with the brochure open during a rename keeps saving under the old key, which is open to anyone afterwards. Would need a key-alias table that `key_is_open` checks.
 - The old key now comes from the stored `clients.client_key` (Postgres `lower()`) rather than the JS `deriveClientKey`. They agree for ordinary names; for unusual letters (e.g. Turkish dotted İ) they might not, and a rename would move no rows. Check if such a name ever appears.
-
-## Spotify Connect: Harden the OAuth State
-**Priority:** P3 | **Effort:** S
-**Deferred because:** found by the 2026-12-13 batch review; low risk now that only the admin can start the flow and the state is signed and expires in 10 minutes.
-
-- The state is not single-use and not tied to the browser, so a leaked consent link could be replayed within its 10 minutes. Store a nonce, or set a cookie on start and check it in `spotify-callback`.
-- The state is signed with the service-role key. A dedicated `SPOTIFY_STATE_SECRET` would be cleaner (rotating the service key today only voids pending states).

@@ -35,7 +35,7 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 | `notify-dj` | database trigger on `wedding_selections` | Emails the DJ when a client saves or changes a selection. |
 | `send-reply-email` | admin page | Emails the client via Resend when the admin replies to a note. |
 | `admin-delete-client` | admin page | Deletes a client. |
-| `spotify-auth`, `spotify-callback` | admin page | OAuth connect for the DJ's Spotify account. `spotify-auth` is admin-only (POST with the admin's session) and returns the consent URL with a signed, 10-minute `state` (`_shared/oauth_state.ts`); the callback refuses any other state, so nobody else's consent can replace the stored token. |
+| `spotify-auth`, `spotify-callback` | admin page | OAuth connect for the DJ's Spotify account. `spotify-auth` is admin-only (POST with the admin's session) and returns the consent URL with a one-time, 10-minute `state` kept in `spotify_oauth_states` (`_shared/oauth_state.ts`); the callback uses it up and refuses any other, so nobody else's consent can replace the stored token and a leaked link can't be replayed. A failed connect just needs Connect Spotify pressed again. |
 | `spotify-export` | admin page | Builds Spotify playlists from a client's program. |
 
 `load-selections` and `save-selection` were deployed in March 2026 and their source was never
