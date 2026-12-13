@@ -6,10 +6,11 @@
 -- key_is_open() is true for a key nobody owns, anyone could list or delete them.
 --
 -- Now a file's owner is found from every candidate: its folder name and the key
--- of every row whose audio_url points at it. If any candidate is a switched-on
--- wedding, that wedding owns the file (closed wins, so an open legacy wedding
--- can't claim another wedding's file by pointing a row at it). Otherwise the
--- folder name answers, as before, and root-level files fall back to their row.
+-- of every row whose audio_url points at it. In order: a switched-on folder
+-- (a path can't be forged, a row can); then a switched-on wedding with a row
+-- pointing at the file (a renamed wedding keeps its old-folder files, and an
+-- open legacy wedding can't claim a closed wedding's file by pointing a row at
+-- it); then the folder name, as before; root-level files fall back to a row.
 create or replace function public.audio_object_client_key(p_name text)
 returns text language sql stable security definer set search_path = public as $$
   with refs as (
@@ -23,8 +24,8 @@ returns text language sql stable security definer set search_path = public as $$
     where position('/' in p_name) > 0
   )
   select coalesce(
-    (select c.k from (select k from refs union select k from folder) c
-      where not public.key_is_open(c.k) order by c.k limit 1),
+    (select k from folder where not public.key_is_open(k)),
+    (select k from refs where not public.key_is_open(k) order by k limit 1),
     (select k from folder),
     (select k from refs order by k limit 1)
   )
