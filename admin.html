@@ -559,7 +559,9 @@
     /* ── PORTAL / TEMPLATE PANEL (<dialog>) ──
        The page-wide margin:0 reset removes a dialog's automatic centring,
        so it is put back here along with spacing for the panel's contents. */
-    #portal-dialog { margin: auto; max-height: 86vh; overflow: auto; font-family: var(--font-body); }
+    #portal-dialog { margin: auto; width: min(760px, 94vw); max-height: 86vh; overflow: auto; font-family: var(--font-body); }
+    /* The template's text box takes the spare width, so Save and Delete stay on its line. */
+    #portal-dialog .todo-row input[type="text"] { flex: 1 1 auto; width: auto !important; min-width: 0; }
     #portal-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
     #portal-dialog h2 { font-family: var(--font-display); font-size: 1.3rem; margin-bottom: 12px; }
     #portal-dialog h3 { font-size: 0.75rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--accent); margin: 22px 0 10px; }
