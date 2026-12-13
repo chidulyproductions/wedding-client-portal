@@ -8,13 +8,14 @@ create table if not exists public.spotify_oauth_states (
   expires_at timestamptz not null
 );
 alter table public.spotify_oauth_states enable row level security;
--- No policies: only the service role (which skips RLS) and the functions
--- below touch it.
+-- No policies: only the service role (which skips RLS) touches it, through
+-- the two functions below (security invoker, so they run with its rights).
 revoke all on table public.spotify_oauth_states from anon, authenticated;
+grant select, insert, delete on table public.spotify_oauth_states to service_role;
 
 create or replace function public.new_spotify_oauth_state()
 returns text
-language plpgsql volatile security definer set search_path = public as $$
+language plpgsql volatile security invoker set search_path = public as $$
 declare
   v_state text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 begin
@@ -29,7 +30,7 @@ $$;
 -- callbacks racing with the same state can't both succeed.
 create or replace function public.consume_spotify_oauth_state(p_state text)
 returns boolean
-language sql volatile security definer set search_path = public as $$
+language sql volatile security invoker set search_path = public as $$
   with used as (
     delete from public.spotify_oauth_states
     where state = p_state and expires_at > now()

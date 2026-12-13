@@ -26,18 +26,24 @@ Deno.serve(async (req) => {
     return Response.redirect(`${ADMIN_URL}?spotify_error=bad_state`, 302);
   }
 
-  const tokenRes = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      Authorization: `Basic ${btoa(`${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`)}`,
-    },
-    body: new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: SPOTIFY_REDIRECT_URI,
-    }),
-  });
+  let tokenRes: Response;
+  try {
+    tokenRes = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: `Basic ${btoa(`${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`)}`,
+      },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: SPOTIFY_REDIRECT_URI,
+      }),
+    });
+  } catch (e) {
+    console.error("Token exchange failed:", e instanceof Error ? e.message : e);
+    return Response.redirect(`${ADMIN_URL}?spotify_error=token_exchange_failed`, 302);
+  }
 
   if (!tokenRes.ok) {
     const err = await tokenRes.text();
