@@ -1,33 +1,42 @@
-// OAuth `state` for the Spotify connect flow: "<nonce>.<expiresAtMs>.<hmac>".
-// Only a server that knows the secret can mint one, and spotify-auth mints it
-// only for the signed-in admin, so the callback can refuse a consent that
-// someone else started (which would otherwise replace Chris's stored token).
-// Stateless on purpose: no table to clean up.
-const TTL_MS = 10 * 60_000;
+import type { ServiceEnv } from "./admin.ts";
 
-async function hmac(secret: string, data: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data));
-  return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
+// OAuth `state` for the Spotify connect flow. spotify-auth asks the database
+// for a random one-time state (only for the signed-in admin); spotify-callback
+// uses it up before storing any token. A state works once, for ten minutes, so
+// nobody else's consent can replace Chris's stored token and a leaked consent
+// link can't be replayed. See migration 20261213001100.
+
+function rpc(env: ServiceEnv, name: string, body: unknown, fetchImpl: typeof fetch) {
+  return fetchImpl(`${env.url}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: {
+      apikey: env.serviceKey, Authorization: `Bearer ${env.serviceKey}`, "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
 }
 
-export async function signState(secret: string, now = Date.now()): Promise<string> {
-  const body = `${crypto.randomUUID()}.${now + TTL_MS}`;
-  return `${body}.${await hmac(secret, body)}`;
+// Throws if the database can't issue one: a consent link whose state the
+// callback won't recognise would only fail later, after the Spotify screen.
+export async function issueState(env: ServiceEnv, fetchImpl: typeof fetch = fetch): Promise<string> {
+  const res = await rpc(env, "new_spotify_oauth_state", {}, fetchImpl);
+  if (!res.ok) throw new Error(`new_spotify_oauth_state failed (${res.status})`);
+  const state = await res.json();
+  if (typeof state !== "string" || !state) throw new Error("new_spotify_oauth_state returned no state");
+  return state;
 }
 
-export async function verifyState(secret: string, state: string | null, now = Date.now()): Promise<boolean> {
+// True only the first time a live state is presented. Anything else,
+// including a failed lookup, is refused.
+export async function consumeState(
+  env: ServiceEnv, state: string | null, fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
   if (!state) return false;
-  const parts = state.split(".");
-  if (parts.length !== 3) return false;
-  const [nonce, exp, mac] = parts;
-  const expected = await hmac(secret, `${nonce}.${exp}`);
-  // Constant-time compare of two hex strings of equal length.
-  if (mac.length !== expected.length) return false;
-  let diff = 0;
-  for (let i = 0; i < mac.length; i++) diff |= mac.charCodeAt(i) ^ expected.charCodeAt(i);
-  if (diff !== 0) return false;
-  return Number(exp) > now;
+  try {
+    const res = await rpc(env, "consume_spotify_oauth_state", { p_state: state }, fetchImpl);
+    if (!res.ok) return false;
+    return (await res.json()) === true;
+  } catch {
+    return false;
+  }
 }

@@ -1,6 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { bearer, isAdminToken, serviceEnv } from "../_shared/admin.ts";
-import { signState } from "../_shared/oauth_state.ts";
+import { issueState } from "../_shared/oauth_state.ts";
 
 const SPOTIFY_CLIENT_ID = Deno.env.get("SPOTIFY_CLIENT_ID")!;
 const SPOTIFY_REDIRECT_URI = Deno.env.get("SPOTIFY_REDIRECT_URI")!;
@@ -23,7 +23,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Admin-only. Returns the Spotify consent URL with a signed `state`, which
+// Admin-only. Returns the Spotify consent URL with a one-time `state`, which
 // spotify-callback checks before storing any token. The admin page calls this
 // with its session and then navigates to the URL.
 Deno.serve(async (req) => {
@@ -36,12 +36,19 @@ Deno.serve(async (req) => {
   const env = serviceEnv();
   if (!(await isAdminToken(bearer(req), env))) return json({ error: "admin only" }, 403);
 
+  let state: string;
+  try {
+    state = await issueState(env);
+  } catch (e) {
+    console.error("spotify-auth:", e instanceof Error ? e.message : e);
+    return json({ error: "Couldn't start the Spotify connection. Try again." }, 502);
+  }
   const params = new URLSearchParams({
     response_type: "code",
     client_id: SPOTIFY_CLIENT_ID,
     scope: SCOPES,
     redirect_uri: SPOTIFY_REDIRECT_URI,
-    state: await signState(env.serviceKey),
+    state,
   });
   return json({ url: `https://accounts.spotify.com/authorize?${params.toString()}` });
 });

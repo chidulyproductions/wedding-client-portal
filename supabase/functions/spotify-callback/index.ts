@@ -1,6 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
-import { verifyState } from "../_shared/oauth_state.ts";
+import { consumeState } from "../_shared/oauth_state.ts";
 
 const SPOTIFY_CLIENT_ID = Deno.env.get("SPOTIFY_CLIENT_ID")!;
 const SPOTIFY_CLIENT_SECRET = Deno.env.get("SPOTIFY_CLIENT_SECRET")!;
@@ -18,9 +18,11 @@ Deno.serve(async (req) => {
   if (error || !code) {
     return Response.redirect(`${ADMIN_URL}?spotify_error=${encodeURIComponent(error ?? "no_code")}`, 302);
   }
-  // Only a consent the admin started (spotify-auth signed its state) may
-  // replace the stored token.
-  if (!(await verifyState(SUPABASE_SERVICE_ROLE_KEY, url.searchParams.get("state")))) {
+  // Only a consent the admin started (spotify-auth issued its one-time state)
+  // may replace the stored token. The state is used up here, so a replayed
+  // link is refused.
+  const env = { url: SUPABASE_URL, serviceKey: SUPABASE_SERVICE_ROLE_KEY };
+  if (!(await consumeState(env, url.searchParams.get("state")))) {
     return Response.redirect(`${ADMIN_URL}?spotify_error=bad_state`, 302);
   }
 
