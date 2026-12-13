@@ -42,11 +42,31 @@ select is(public.admin_rename_client('00000000-0000-0000-0000-0000000000c1', nul
 select is(public.admin_rename_client('00000000-0000-0000-0000-0000000000c1', 'Ana & Bea', '2027-06-06'),
   'ana---bea-2027-06-06', 'no change is a no-op');
 -- Renaming onto another wedding's key is refused, and nothing moves.
-select throws_ok($$ select public.admin_rename_client('00000000-0000-0000-0000-0000000000c1', 'Cy & Di', '2027-07-07') $$,
-  '23505', null, 'cannot take another wedding''s key');
+select throws_like($$ select public.admin_rename_client('00000000-0000-0000-0000-0000000000c1', 'Cy & Di', '2027-07-07') $$,
+  'Another wedding already uses%', 'cannot take another wedding''s key');
+-- So is a key that already holds someone's song rows.
+reset role;
+insert into public.wedding_selections (client_key, section_id, notes) values ('ana---zed-2027-06-06', 'first-dance', 'planted');
+insert into public.spotify_playlists (client_key, section_id, playlist_id, playlist_name, playlist_url) values
+  ('ana---old-2027-06-06', 'dinner', 'stale', 'Stale', 'https://open.spotify.com/playlist/stale');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","email":"chris@test.invalid","role":"authenticated"}', true);
+select throws_like($$ select public.admin_rename_client('00000000-0000-0000-0000-0000000000c1', 'Ana & Zed', null) $$,
+  'Song rows already exist%', 'cannot merge into rows already under the new key');
 select throws_ok($$ select public.admin_rename_client('00000000-0000-0000-0000-000000000099', 'Z', null) $$,
   'P0002', null, 'unknown wedding');
+-- Stale playlist records under the target key don't block a rename (and are cleared).
+select is(public.admin_rename_client('00000000-0000-0000-0000-0000000000c1', 'Ana & Old', null),
+  'ana---old-2027-06-06', 'rename onto a key with only stale playlist records');
+select is(public.admin_rename_client('00000000-0000-0000-0000-0000000000c1', 'Ana & Bea', null),
+  'ana---bea-2027-06-06', 'and back');
 reset role;
+select is((select playlist_id from public.spotify_playlists where client_key = 'ana---bea-2027-06-06'),
+  'p1', 'the wedding''s own playlist record travelled with it');
+select is((select count(*) from public.spotify_playlists where playlist_id = 'stale'),
+  0::bigint, 'the stale record was cleared');
+select is((select notes from public.wedding_selections where client_key = 'ana---zed-2027-06-06'),
+  'planted', 'refused rename left the other rows alone');
 
 select is((select client_key from public.clients where id = '00000000-0000-0000-0000-0000000000c1'),
   'ana---bea-2027-06-06', 'client has the new key');

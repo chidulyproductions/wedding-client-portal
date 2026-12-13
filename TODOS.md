@@ -161,3 +161,12 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 **Deferred because:** pre-existing; not reachable today (each custom moment gets a new id).
 
 `supabase/functions/save-selection/index.ts` ignores the upsert's response and always returns `{ success: true }`, and posts without `?on_conflict=client_key,section_id`, so re-saving an existing id would 409 silently. Add the query string and return 500 when `!res.ok`.
+
+## Rename Follow-ups (from the atomic-rename review, 2026-12-13)
+**Priority:** P3 | **Effort:** S each
+**Deferred because:** older behaviour, not made worse by `admin_rename_client`.
+
+- A couple with the brochure open during a rename keeps saving under the old key, which is open to anyone afterwards. Would need a key-alias table that `key_is_open` checks.
+- Every moved row fires `notify_dj_trigger` (one email request per row) and the `entered_by` trigger rewrites each to `'admin'`. Both triggers could return early when only `client_key` changed.
+- The old key now comes from the stored `clients.client_key` (Postgres `lower()`) rather than the JS `deriveClientKey`. They agree for ordinary names; for unusual letters (e.g. Turkish dotted İ) they might not, and a rename would move no rows. Check if such a name ever appears.
+
