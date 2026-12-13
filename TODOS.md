@@ -60,12 +60,14 @@ Let a wedding planner be a read-only member of a wedding. Deferred 2026-12-10 as
 
 Extend the portal beyond weddings (corporate, private events). Deferred 2026-12-10: weddings first.
 
-## Supabase: Stop the Free-Tier Pause Before Couples Sign In
-**Priority:** P1 | **Effort:** S
-**Depends on:** nothing now. **Decided 2026-12-13:** no Pro upgrade; rely on the two keep-alives, and eventually self-host on Chris's home server.
-**Deferred because:** found 2026-12-11 while resuming client portal phase 1.
+## Supabase: Move to the Home Server
+**Priority:** P2 | **Effort:** L
+**Depends on:** Chris's home server being ready to host it
+**Decided 2026-12-13:** no Supabase Pro. Self-host on the home server long term; until then, rely on the two keep-alives.
 
-The project paused for inactivity and stayed paused from about 2026-10-19 until Chris resumed it on 2026-12-11, taking the music pages and admin down. `.github/workflows/keepalive.yml` pinged `clients` every 3 days and still did not prevent it (its last success was 2026-10-16; every run since failed with curl exit 6, host not found). Supabase's docs say only the Pro plan guarantees no inactivity pause. Decide before the first couple is invited to the portal: upgrade to Pro, or change the keep-alive to do real reads that count as activity and alert loudly when it fails. **2026-12-13:** keep-alive moved to every 4 hours (an RPC query, Supabase asks for "a few user requests to the database each day"); it also paused Sep 7 - Oct 5. That lowers the risk but is not a guarantee, so the Pro decision still stands. Same day: a second pinger, Cloudflare Worker `chiduly-supabase-keepalive` (`keepalive-worker/`), also every 4 hours.
+Why: the free-tier project pauses after inactivity. It was down Sep 7 - Oct 5 and again about Oct 19 - Dec 11 (2026), taking the music pages and admin with it. Only Pro guarantees no pause. Two pingers now run every 4 hours, each doing a real `keepalive` RPC query: `.github/workflows/keepalive.yml` and the Cloudflare Worker `chiduly-supabase-keepalive` (`keepalive-worker/`). That lowers the risk but doesn't remove it, so check the project is up before inviting a couple.
+
+The move would cover Postgres plus the schema in `supabase/migrations/`, Auth (magic links over the Google Workspace SMTP), Storage (`client-audio`), and the Edge Functions. It also means updating the Supabase URL and keys in the pages, Cloudflare variables and GitHub secrets.
 
 ## Notifications: One Monthly Summary Email to Chris
 **Priority:** P2 | **Effort:** M
