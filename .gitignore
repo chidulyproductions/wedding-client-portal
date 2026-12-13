@@ -34,3 +34,4 @@ supabase/.branches/
 supabase/.temp/
 # Plan/ledger working files (hold production details; repo is public)
 .superpowers/
+.gstack/
