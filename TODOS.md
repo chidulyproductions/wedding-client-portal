@@ -6,13 +6,11 @@
 
 Bring admin.html into the same aesthetic family as the redesigned client portal. Target audience: other wedding DJs if/when this becomes a product.
 
-## Remove the Legacy Netlify Functions
-**Priority:** P3 | **Effort:** S (human: ~30 min / CC: ~5 min)
-**Depends on:** Chris disconnecting the Netlify site in the Netlify dashboard
+## Delete the Retired Netlify Site
+**Priority:** P3 | **Effort:** S (human: ~5 min)
+**Depends on:** Chris deciding the old deploy is no longer needed as a fallback
 
-`netlify/functions/load-selections.js` and `save-selection.js` are old copies that no page calls. The client page uses the **Supabase** functions of the same names, which must stay. A Netlify site (`clinquant-starlight-9bcdfa`) is still connected to this repo and redeploys a second public copy of the site on every push, but clients don't use it. Once that site is disconnected, delete `netlify/` and `netlify.toml` and drop the Netlify references in `CLAUDE.md`.
-
-**Context:** This entry used to be "Decommission Original Site". It assumed a Next.js/Vercel rebuild (`REBUILD-PLAN.md`) that never shipped, and it listed the Supabase `load-selections` / `save-selection` functions for removal. Those are now the live load and save path, so removing them would break the portal. Rewritten 2026-11-04.
+Done 2026-12-12: `netlify/` is deleted from the repo, the Netlify site `clinquant-starlight-9bcdfa` serves only a static "moved" page with no functions, its `SUPABASE_SECRET_KEY` is removed and builds are stopped. What's left is the site itself, kept so the old deploy (666e2e3) can be restored. Delete it in the Netlify dashboard once the Cloudflare site has run cleanly for a while.
 
 ## Admin: Per-Client Uploaded Audio Listing
 **Priority:** P3 | **Effort:** S
@@ -143,3 +141,13 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 - To-dos page: edits aren't trimmed and can't change the due date; stale toggle/error state; overdue styling keyed on label text; countdown untested. Admin panel: `sendInvite` ignores the `invited_at` update error; panel shows empty lists on a query failure; `showModal()` on an open dialog (older Safari?).
 - Database: seeded due dates are static; no seeding when a client is inserted with `portal_on = true`; `audio_object_client_key` and `member_display_name` grants; `limit 1` without order in `audio_object_client_key`; `is_admin()` not wrapped in `(select …)` in policies; pgTAP gaps (060 has no UPDATE path).
 - Retire the Supabase `load-selections` / `save-selection` Edge Functions once no wedding uses the legacy path.
+
+## Client Portal: Small Issues from the Live QA Pass
+**Priority:** P3 | **Effort:** S each
+**Deferred because:** found by `/qa` on 2026-12-12 after cutover; all low severity, none blocks a couple.
+
+- The admin Portal panel (`<dialog>` in `admin.html`) renders unstyled in the top-left corner. It works; it just doesn't look like the rest of the admin page.
+- Unknown paths (e.g. `/nope-404`) return 200 with the sign-in page, because Cloudflare Pages falls back to `index.html` when there's no `404.html`. Add a small `404.html` to `scripts/build.sh` if a real "not found" page is wanted.
+- Submitting an unknown email on `/` logs a 422 in the browser console (Supabase refuses the OTP because sign-ups are off). The page correctly shows the neutral "If that email is on a wedding…" message, so this is console noise only.
+- After a sign-in link lands, the address bar shows `/home#` (empty hash left behind). Clear it with `history.replaceState` once the session is set.
+
