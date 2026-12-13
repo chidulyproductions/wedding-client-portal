@@ -18,7 +18,7 @@
 </main>
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { countPickedMoments, daysUntil } from "/assets/portal/moments.js";
+  import { countdownLabel, countPickedMoments, daysUntil } from "/assets/portal/moments.js";
   import { groupTodos, openCount } from "/assets/portal/todos-logic.js";
 
   document.getElementById("out").addEventListener("click", signOut);
@@ -29,7 +29,7 @@
   const days = daysUntil(wedding.wedding_date);
   const dateText = new Date(wedding.wedding_date + "T12:00:00").toLocaleDateString("en-US",
     { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-  const countdown = days > 1 ? `${days} days to go` : days === 1 ? "Tomorrow" : days === 0 ? "Today" : "";
+  const countdown = countdownLabel(days);
   document.getElementById("when").textContent =
     [dateText, wedding.venue, countdown].filter(Boolean).join(" · ");
 

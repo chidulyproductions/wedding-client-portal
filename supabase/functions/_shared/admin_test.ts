@@ -42,3 +42,10 @@ Deno.test("not admin when the token is invalid", async () => {
 Deno.test("not admin with an empty token", async () => {
   assertEquals(await isAdminToken("", env, fakeFetch({})), false);
 });
+
+Deno.test("isAdminToken answers false instead of throwing when the lookup fails", async () => {
+  const boom = () => Promise.reject(new Error("network down"));
+  assertEquals(await isAdminToken("t", { url: "https://x", serviceKey: "k" }, boom as typeof fetch), false);
+  const badJson = () => Promise.resolve(new Response("not json", { status: 200 }));
+  assertEquals(await isAdminToken("t", { url: "https://x", serviceKey: "k" }, badJson as typeof fetch), false);
+});

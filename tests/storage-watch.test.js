@@ -42,3 +42,12 @@ test('report: states usage against the budget and lists unreferenced files', () 
   assert.match(report(summarize([{ name: 'a', size: 450 * MB }], ['a'])), /Past the 400\.0 MB warning line/);
   assert.match(report(summarize([{ name: 'a', size: 600 * MB }], ['a'])), /OVER BUDGET/);
 });
+
+test('withTotals: the budget check uses the exact totals, not the visible files', () => {
+  const { withTotals, summarize, level, MB } = require('../scripts/storage-watch.js');
+  const visible = summarize([{ name: 'a.mp3', size: 1 * MB }], new Set());
+  const s = withTotals(visible, { count: 30, totalBytes: 450 * MB, unreferencedCount: 2, unreferencedBytes: 3 * MB });
+  assert.equal(s.totalBytes, 450 * MB);
+  assert.equal(level(s.totalBytes), 'warn');
+  assert.equal(s.unreferenced.length, 1);   // names still come from what is visible
+});

@@ -26,8 +26,14 @@
   import { getClient, safeNext, signinOutcome } from "/assets/portal/session.js";
   import { SITE_ORIGIN } from "/assets/portal/config.js";
 
-  const sb = getClient();
   const msg = document.getElementById("msg");
+  let sb = null;
+  try { sb = getClient(); }
+  catch (e) {
+    console.log("Sign-in page error:", e);
+    msg.className = "msg error"; msg.textContent = "This page didn't load properly. Refresh to try again.";
+    document.getElementById("go").disabled = true;
+  }
   const params = new URLSearchParams(location.search);
   // Only our own pages; anything else goes to Home.
   const nextPath = safeNext(params.get("next"), location.origin);
@@ -38,8 +44,12 @@
     msg.textContent = "That link didn't work. Send yourself a new one.";
   }
 
-  const { data: { session } } = await sb.auth.getSession();
-  if (session) location.replace(nextPath);
+  if (sb) {
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) location.replace(nextPath);
+    } catch (e) { console.log("Session error:", e); }
+  }
 
   document.getElementById("f").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -48,11 +58,18 @@
       msg.className = "msg error"; msg.textContent = "That email address doesn't look right."; return;
     }
     const btn = document.getElementById("go");
+    if (!sb) return;
     btn.disabled = true; msg.className = "msg"; msg.textContent = "Sending…";
-    const { error } = await sb.auth.signInWithOtp({
-      email, options: { shouldCreateUser: false, emailRedirectTo: SITE_ORIGIN + nextPath },
-    });
-    btn.disabled = false;
+    let error;
+    try {
+      ({ error } = await sb.auth.signInWithOtp({
+        email, options: { shouldCreateUser: false, emailRedirectTo: SITE_ORIGIN + nextPath },
+      }));
+    } catch (e) {
+      error = e;   // a thrown error has no status, so it reads as "failed"
+    } finally {
+      btn.disabled = false;
+    }
     // Same message whether or not the address belongs to a client, so this
     // page never reveals who Chris works with. A rate limit and a real send
     // failure (server or network error) are different: say the link was not sent.

@@ -1169,11 +1169,11 @@
 <body>
 
   <!-- LOCKED OVERLAY -->
-  <div id="locked-overlay" style="display:none; position:fixed; inset:0; background:rgba(245,240,234,0.97); z-index:9999; display:none; align-items:center; justify-content:center; flex-direction:column; text-align:center; padding:40px; font-family:var(--font-body);">
-    <div style="font-family:var(--font-display); font-size:1rem; font-style:italic; color:#a07840; letter-spacing:0.2em; text-transform:uppercase; margin-bottom:16px;">Chi Duly Productions</div>
-    <div style="font-family:var(--font-display); font-size:clamp(2rem,6vw,3.5rem); font-style:italic; color:#1a1218; line-height:1.1; margin-bottom:20px;">Your selections<br>are finalized.</div>
-    <div style="font-size:0.9rem; color:#7a7275; max-width:380px; line-height:1.7;">Your music program has been locked by Chi Duly Productions. If you need to make changes, please reach out directly.</div>
-    <div style="margin-top:32px; font-size:0.75rem; letter-spacing:0.2em; text-transform:uppercase; color:#b06878;"><a href="mailto:hello@chidulyproductions.com" style="color:inherit; text-transform:none; letter-spacing:0.08em; font-size:0.85rem;">hello@chidulyproductions.com</a></div>
+  <div id="locked-overlay" style="display:none; position:fixed; inset:0; background:rgba(248,241,233,0.97); z-index:9999; display:none; align-items:center; justify-content:center; flex-direction:column; text-align:center; padding:40px; font-family:var(--font-body);">
+    <div style="font-family:var(--font-display); font-size:1rem; font-style:italic; color:var(--blush); letter-spacing:0.2em; text-transform:uppercase; margin-bottom:16px;">Chi Duly Productions</div>
+    <div style="font-family:var(--font-display); font-size:clamp(2rem,6vw,3.5rem); font-style:italic; color:var(--charcoal); line-height:1.1; margin-bottom:20px;">Your selections<br>are finalized.</div>
+    <div style="font-size:0.9rem; color:var(--muted); max-width:380px; line-height:1.7;">Your music program has been locked by Chi Duly Productions. If you need to make changes, please reach out directly.</div>
+    <div style="margin-top:32px; font-size:0.75rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--blush);"><a href="mailto:hello@chidulyproductions.com" style="color:inherit; text-transform:none; letter-spacing:0.08em; font-size:0.85rem;">hello@chidulyproductions.com</a></div>
   </div>
 
   <!-- HEADER -->
@@ -2096,9 +2096,17 @@
     async function resolveBrochureMode() {
       if (!sb) return 'legacy';
       const key = getClientKey();
-      const { decideMode } = await import('/assets/portal/brochure-mode.js');
       const statusRes = await sb.rpc('wedding_status', { p_client_key: key });
       const status = statusRes.error ? null : (statusRes.data && statusRes.data[0]) || null;
+      // The lock goes up first, so a failure further down (the module import,
+      // the session read) can't leave a locked wedding editable on screen.
+      if (status && status.locked) {
+        document.getElementById('locked-overlay').style.display = 'flex';
+        // The overlay covers the page, but a keyboard user can still reach
+        // the file input behind it, so uploads are refused explicitly too.
+        portalLocked = true;
+      }
+      const { decideMode } = await import('/assets/portal/brochure-mode.js');
       const { data: { session } } = await sb.auth.getSession();
       let isMember = false;
       let isAdmin = false;
@@ -2122,12 +2130,6 @@
         p.textContent = "You're signed in, but not to this wedding. Go to clients.chiduly.com to open yours.";
         document.body.append(p);
         return new Promise(() => {});
-      }
-      if (status && status.locked) {
-        document.getElementById('locked-overlay').style.display = 'flex';
-        // The overlay covers the page, but a keyboard user can still reach
-        // the file input behind it, so uploads are refused explicitly too.
-        portalLocked = true;
       }
       return mode;
     }
@@ -2246,17 +2248,20 @@
     };
 
     // ── INIT MAKE SELECTION LINKS ──
+    // Brochure lines are found by id (brochure-<sectionId>), never by their
+    // visible label: a custom moment may share a standard moment's name, and a
+    // label match painted or cleared both lines.
+    function brochureSong(sectionId) {
+      const li = document.getElementById('brochure-' + sectionId);
+      return li ? li.querySelector('.program-song') : null;
+    }
+
     function initMakeSelectionLinks() {
-      const items = document.querySelectorAll('.program-list li');
-      items.forEach(item => {
-        const moment = item.querySelector('.program-moment');
+      document.querySelectorAll('.program-list li[id^="brochure-"]').forEach(item => {
+        const sectionId = item.id.slice('brochure-'.length);
         const song = item.querySelector('.program-song');
-        if (!moment || !song) return;
-        const label = moment.textContent.trim();
-        // Find matching section id
-        const match = Object.entries(sectionProgramMap).find(([, v]) => v.label === label);
-        if (match && song.textContent.trim() === '— —') {
-          const sectionId = match[0];
+        if (!sectionProgramMap[sectionId] || !song) return;
+        if (song.textContent.trim() === '— —') {
           song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make Selection</a>';
         }
       });
@@ -2276,35 +2281,30 @@
         songArtists[sectionId] = artist;
       }
       if (title) songTitles[sectionId] = title;
-      const items = document.querySelectorAll('.program-list li');
-      items.forEach(item => {
-        const moment = item.querySelector('.program-moment');
-        const song = item.querySelector('.program-song');
-        const map = sectionProgramMap[sectionId];
-        if (map && moment && moment.textContent.trim() === map.label) {
-          const isPlaylist = spotifyUrl && spotifyUrl.includes('/playlist/');
-          let displayText;
-          if (isPlaylist) {
-            displayText = artist ? artist + ' - ' + title : title;
-          } else {
-            displayText = artist ? artist + ' - ' + title : title;
-          }
-          // Titles and artists come from the database (anon-writable) and from
-          // oEmbed, so they are text, never markup.
-          song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-song-link">' + esc(displayText) + '</a>';
-          // The tag only earns its place when the edit's own title doesn't
-          // already say so. Chris names his cuts "… (A+B Wedding Edit)", which
-          // made the brochure read "(A+B Wedding Edit) CUSTOM EDIT". An untitled
-          // or plainly-named edit still needs the marker, so keep it for those.
-          if (audioUrls[sectionId] && !/\bedit\b/i.test(title || '')) {
-            const tag = document.createElement('span');
-            tag.className = 'program-edit-tag';
-            tag.textContent = 'custom edit';
-            song.appendChild(tag);
-          }
-          song.style.color = 'var(--blush)';
+      const song = brochureSong(sectionId);
+      if (song && sectionProgramMap[sectionId]) {
+        const isPlaylist = spotifyUrl && spotifyUrl.includes('/playlist/');
+        let displayText;
+        if (isPlaylist) {
+          displayText = artist ? artist + ' - ' + title : title;
+        } else {
+          displayText = artist ? artist + ' - ' + title : title;
         }
-      });
+        // Titles and artists come from the database (anon-writable) and from
+        // oEmbed, so they are text, never markup.
+        song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-song-link">' + esc(displayText) + '</a>';
+        // The tag only earns its place when the edit's own title doesn't
+        // already say so. Chris names his cuts "… (A+B Wedding Edit)", which
+        // made the brochure read "(A+B Wedding Edit) CUSTOM EDIT". An untitled
+        // or plainly-named edit still needs the marker, so keep it for those.
+        if (audioUrls[sectionId] && !/\bedit\b/i.test(title || '')) {
+          const tag = document.createElement('span');
+          tag.className = 'program-edit-tag';
+          tag.textContent = 'custom edit';
+          song.appendChild(tag);
+        }
+        song.style.color = 'var(--blush)';
+      }
     }
 
     // ── EXTRACT SPOTIFY ID ──
@@ -2427,23 +2427,6 @@
 
     // Keep old name as alias so nothing else breaks
     async function fetchSpotifyInfo(url, sectionId) { return fetchSongInfo(url, sectionId); }
-
-    // ── INIT MAKE SELECTION LINKS ──
-    function initMakeSelectionLinks() {
-      const items = document.querySelectorAll('.program-list li');
-      items.forEach(item => {
-        const moment = item.querySelector('.program-moment');
-        const song = item.querySelector('.program-song');
-        if (!moment || !song) return;
-        const label = moment.textContent.trim();
-        // Find matching section id
-        const match = Object.entries(sectionProgramMap).find(([, v]) => v.label === label);
-        if (match && song.textContent.trim() === '— —') {
-          const sectionId = match[0];
-          song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make Selection</a>';
-        }
-      });
-    }
 
     // ── UPDATE PROGRAM ──  (debug version)
     function updateProgramDebug(sectionId, title, artist) {
@@ -2656,7 +2639,7 @@
       try {
         if (sb) {
           setSavePill(pill, 'saving');
-          const { error } = await sb.from('wedding_selections').upsert({
+          const { error } = await withTimeout(sb.from('wedding_selections').upsert({
             client_key: getClientKey(),
             section_id: 'announcement',
             spotify_url: null,
@@ -2665,7 +2648,7 @@
             notes: text,
             entered_by: 'client',
             updated_at: new Date().toISOString()
-          }, { onConflict: 'client_key,section_id' });
+          }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
           if (error) { console.log('Announcement save error:', error); failure = error; }
         }
       } catch(e) { console.log('Announcement save error:', e); failure = e || 'save failed'; }
@@ -2739,12 +2722,27 @@
       _fitHeadlineResizeTimer = setTimeout(fitHeadlineToOneLine, 150);
     });
 
+    // A save that takes longer than this shows the error pill instead of
+    // "Saving…" forever.
+    const SAVE_TIMEOUT_MS = 15000;
+    // Bumped by clearSelection; a save that started before the clear ignores
+    // its own result.
+    const clearGen = {};
+
     // ── SAVED PILL STATES ──
     // One place that knows the pill's three looks: 'saving' (in flight),
     // 'saved', and 'error'. Always go through here rather than writing
     // textContent directly, or a stale .is-error class outlives the failure.
-    function setSavePill(pill, state, detail) {
+    // A moment's song, notes and custom-moment name share one pill. `source`
+    // names which save is reporting: a 'saving' or 'saved' from one save never
+    // replaces an error left by another, or a good notes save would hide a
+    // failed song save. The save that failed clears its own error.
+    function setSavePill(pill, state, detail, source) {
       if (!pill) return;
+      if (state !== 'error' && source && pill.classList.contains('is-error')
+          && pill.dataset.errorSource && pill.dataset.errorSource !== source) return;
+      if (state === 'error' && source) pill.dataset.errorSource = source;
+      else delete pill.dataset.errorSource;
       pill.classList.remove('is-saving', 'is-error');
       pill.removeAttribute('title');
       pill.setAttribute('role', 'status');
@@ -2768,11 +2766,12 @@
       try {
         if (!sb) {
           console.log('Save skipped: Supabase client not initialized');
-          setSavePill(savedPill, 'error', 'connection unavailable');
+          setSavePill(savedPill, 'error', 'connection unavailable', 'link');
           return false;
         }
-        setSavePill(savedPill, 'saving');
-        const { error } = await sb.from('wedding_selections').upsert({
+        setSavePill(savedPill, 'saving', null, 'link');
+        const gen = clearGen[sectionId] || 0;
+        const { error } = await withTimeout(sb.from('wedding_selections').upsert({
           client_key: getClientKey(),
           section_id: sectionId,
           spotify_url: spotifyUrl || null,
@@ -2780,19 +2779,22 @@
           artist: artist || null,
           entered_by: 'client',
           updated_at: new Date().toISOString()
-        }, { onConflict: 'client_key,section_id' });
+        }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
+        // Cleared while the save was in flight: the clear wins, so this result
+        // must not repaint the pill or count the moment as selected.
+        if ((clearGen[sectionId] || 0) !== gen) return false;
         if (error) {
           console.log('Save error:', error);
-          setSavePill(savedPill, 'error', error);
+          setSavePill(savedPill, 'error', error, 'link');
           return false;
         }
-        setSavePill(savedPill, 'saved');
+        setSavePill(savedPill, 'saved', null, 'link');
         savedLinks[sectionId] = !!spotifyUrl;
         refreshProgress();
         return true;
       } catch (err) {
         console.log('Save error:', err);
-        setSavePill(savedPill, 'error', err);
+        setSavePill(savedPill, 'error', err, 'link');
         return false;
       }
     }
@@ -2802,13 +2804,13 @@
     async function saveNotes(sectionId, notes) {
       try {
         if (!sb) return 'connection unavailable';
-        const { error } = await sb.from('wedding_selections').upsert({
+        const { error } = await withTimeout(sb.from('wedding_selections').upsert({
           client_key: getClientKey(),
           section_id: sectionId + '-notes',
           notes: notes,
           entered_by: 'client',
           updated_at: new Date().toISOString()
-        }, { onConflict: 'client_key,section_id' });
+        }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
         if (error) { console.log('Save notes error:', error); return error; }
         return null;
       } catch (err) {
@@ -2826,8 +2828,9 @@
 
       if (linkInput) linkInput.value = '';
       if (embedArea) embedArea.innerHTML = '';
-      if (savedPill) savedPill.classList.remove('visible', 'is-saving', 'is-error');
+      if (savedPill) { savedPill.classList.remove('visible', 'is-saving', 'is-error'); delete savedPill.dataset.errorSource; }
       if (clearBtn) clearBtn.classList.remove('visible');
+      clearGen[sectionId] = (clearGen[sectionId] || 0) + 1;   // any save in flight is now stale
       const manualArea = document.getElementById(sectionId + '-manual');
       if (manualArea) {
         manualArea.classList.remove('visible');
@@ -2836,17 +2839,10 @@
       }
 
       // Reset brochure entry to "Make Selection"
-      const map = sectionProgramMap[sectionId];
-      if (map) {
-        const items = document.querySelectorAll('.program-list li');
-        items.forEach(item => {
-          const moment = item.querySelector('.program-moment');
-          const song = item.querySelector('.program-song');
-          if (moment && moment.textContent.trim() === map.label) {
-            song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make Selection</a>';
-            song.style.color = '';
-          }
-        });
+      const clearedSong = brochureSong(sectionId);
+      if (clearedSong && sectionProgramMap[sectionId]) {
+        clearedSong.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make Selection</a>';
+        clearedSong.style.color = '';
       }
 
       // Clearing a section takes the audio with it. An upload is never the only
@@ -2926,7 +2922,9 @@
     // The object path is what the storage delete API wants.
     function audioPathFromUrl(url) {
       if (!isTrustedAudioUrl(url)) return null;
-      return decodeURIComponent(url.slice(AUDIO_URL_PREFIX.length).split('?')[0]);
+      // A malformed % in a stored URL would throw and skip the caller's cleanup.
+      try { return decodeURIComponent(url.slice(AUDIO_URL_PREFIX.length).split('?')[0]); }
+      catch (e) { console.log('Bad audio URL:', url); return null; }
     }
 
     function audioFileExt(fileName) {
@@ -3394,7 +3392,7 @@
       showAudioStatus(sectionId, '', false);
       const clearEl = document.getElementById(sectionId + '-clear');
       if (clearEl) clearEl.classList.add('visible');
-      setSavePill(document.getElementById(sectionId + '-saved'), 'saved');
+      setSavePill(document.getElementById(sectionId + '-saved'), 'saved', null, 'link');
 
       const knownTitle = songTitles[sectionId];
       if (knownTitle) {
@@ -3424,6 +3422,33 @@
       }
       const title = songTitles[sectionId];
       if (title) updateProgram(sectionId, title, songArtists[sectionId] || '', linkInput ? linkInput.value.trim() : '');
+    }
+
+    // Shows a section and its brochure line (the template hides retired ones).
+    function showSection(sid) {
+      const el = document.getElementById('section-' + sid);
+      if (el) el.classList.remove('removed');
+      const li = document.getElementById('brochure-' + sid);
+      if (li) li.style.display = '';
+    }
+
+    // Moves a section (with its undo bar) and its brochure line to sit
+    // immediately above another section's.
+    function placeBefore(sid, anchorSid) {
+      const el = document.getElementById('section-' + sid);
+      const anchor = document.getElementById('section-' + anchorSid);
+      if (el && anchor && el !== anchor) {
+        // Carry the undo bar along, or it is orphaned above a section that
+        // moved out from under it.
+        const undo = document.getElementById('undo-' + sid);
+        anchor.parentNode.insertBefore(el, anchor);
+        if (undo) el.parentNode.insertBefore(undo, el.nextSibling);
+      }
+      const li = document.getElementById('brochure-' + sid);
+      const anchorLi = document.getElementById('brochure-' + anchorSid);
+      if (li && anchorLi && li !== anchorLi && li.parentNode === anchorLi.parentNode) {
+        anchorLi.parentNode.insertBefore(li, anchorLi);
+      }
     }
 
     // ── LOAD ALL SELECTIONS ON PAGE LOAD ──
@@ -3460,12 +3485,22 @@
         const sectionsWithData = new Set();
         const deletedSections = new Set();
 
+        // Custom moments are built before any other row, so a custom moment's
+        // song and notes find their inputs whatever the rows' order, and one
+        // anchored before another custom moment is built after it.
+        const customDefs = orderCustomDefs(deduped.filter(row =>
+          row.section_id.startsWith('custom-def-') && row.notes && row.song_title === '__custom_def__'));
+        customDefs.forEach(row =>
+          createCustomMoment(row.section_id.replace('custom-def-', ''), row.notes, row.anchor_before));
+
         deduped.forEach(row => {
           const sid = row.section_id;
 
           // Must be recorded before embedSpotify runs for this row: it checks
           // audioUrls to decide whether to paint an iframe at all.
-          if (row.audio_url) audioUrls[sid] = row.audio_url;
+          // Only a URL renderAudio would play counts; a junk one (the table is
+          // anon-writable on old links) must not mark the moment selected.
+          if (row.audio_url && isTrustedAudioUrl(row.audio_url)) audioUrls[sid] = row.audio_url;
 
           // Handle announcement
           if (sid === 'announcement') {
@@ -3494,19 +3529,18 @@
           if (sid.endsWith('-notes')) {
             const baseSid = sid.replace('-notes', '');
             const notesInput = document.getElementById(baseSid + '-notes');
-            if (notesInput && row.notes) notesInput.value = row.notes;
+            if (notesInput && row.notes) {
+              notesInput.value = row.notes;
+              // A retired section (ceremony-exit) is hidden by the template;
+              // notes on it are real content, so show it. A tombstone still
+              // hides it again below.
+              showSection(baseSid);
+            }
             return;
           }
 
           // Handle custom moment definitions
-          if (sid.startsWith('custom-def-')) {
-            const customId = sid.replace('custom-def-', '');
-            const label = row.notes;
-            if (label && row.song_title === '__custom_def__') {
-              createCustomMoment(customId, label, row.anchor_before);
-            }
-            return;
-          }
+          if (sid.startsWith('custom-def-')) return;   // built above
 
           // DJ Setup Link — the handoff folder (crates, audio, program notes).
           // Swaps the header badge for a link out. Kept available to the couple
@@ -3537,10 +3571,7 @@
           // section is shown even when the template hides it by default.
           // ceremony-exit is retired (it duplicated the recessional), but
           // couples who already put a song there keep it, editable.
-          const retiredEl = document.getElementById('section-' + sid);
-          if (retiredEl) retiredEl.classList.remove('removed');
-          const retiredBrochureEl = document.getElementById('brochure-' + sid);
-          if (retiredBrochureEl) retiredBrochureEl.style.display = '';
+          showSection(sid);
 
           // Handle song links (Spotify, YouTube, SoundCloud, or unknown platform)
           if (row.spotify_url) {
@@ -3568,7 +3599,7 @@
             }
           }
 
-          if (row.audio_url) {
+          if (audioUrls[sid]) {
             sectionsWithData.add(sid);
             if (row.song_title) songTitles[sid] = row.song_title;
             // Must be set before renderAudio, which composes the player label.
@@ -3601,24 +3632,16 @@
         // moved to sit immediately above that anchor, on the form and on the
         // brochure. This is how one couple gets a different program order
         // without changing the template order every other client sees.
-        // custom-def rows are skipped — createCustomMoment already placed them.
+        // custom-def rows are placed by createCustomMoment and re-placed below.
         Object.values(latestBySection).forEach(row => {
           if (!row.anchor_before) return;
           if (row.section_id.startsWith('custom-def-')) return;
-          const el = document.getElementById('section-' + row.section_id);
-          const anchor = document.getElementById('section-' + row.anchor_before);
-          if (el && anchor && el !== anchor) {
-            // Carry the undo bar along, or it is orphaned above a section that
-            // moved out from under it.
-            const undo = document.getElementById('undo-' + row.section_id);
-            anchor.parentNode.insertBefore(el, anchor);
-            if (undo) el.parentNode.insertBefore(undo, el.nextSibling);
-          }
-          const li = document.getElementById('brochure-' + row.section_id);
-          const anchorLi = document.getElementById('brochure-' + row.anchor_before);
-          if (li && anchorLi && li !== anchorLi && li.parentNode === anchorLi.parentNode) {
-            anchorLi.parentNode.insertBefore(li, anchorLi);
-          }
+          placeBefore(row.section_id, row.anchor_before);
+        });
+        // A custom moment anchored before a standard section that just moved
+        // would be left where that section used to be; put it back beside it.
+        customDefs.forEach(row => {
+          if (row.anchor_before) placeBefore(row.section_id.replace('custom-def-', ''), row.anchor_before);
         });
 
         return true;
@@ -3756,13 +3779,13 @@
     async function saveCustomMomentDef(id, label) {
       const clientKey = getClientKey();
       const pill = document.getElementById(id + '-saved');
-      setSavePill(pill, 'saving');
+      setSavePill(pill, 'saving', null, 'def');
       let failure = null;
       try {
         if (brochureMode === 'portal') {
           // save-selection refuses switched-on weddings, so a member writes the
           // same row directly, through the database rules.
-          const { error } = await sb.from('wedding_selections').upsert({
+          const { error } = await withTimeout(sb.from('wedding_selections').upsert({
             client_key: clientKey,
             section_id: 'custom-def-' + id,
             spotify_url: null,
@@ -3770,10 +3793,10 @@
             artist: null,
             notes: label || null,
             updated_at: new Date().toISOString(),
-          }, { onConflict: 'client_key,section_id' });
+          }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
           if (error) { console.log('Custom moment save error:', error); failure = error; }
         } else {
-          const res = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/save-selection', {
+          const res = await withTimeout(fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/save-selection', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -3790,7 +3813,7 @@
               customDef: true,
               enteredBy: 'client'
             })
-          });
+          }), SAVE_TIMEOUT_MS);
           if (!res.ok) {
             const body = await res.text();
             console.log('Custom moment save error:', res.status, body);
@@ -3798,8 +3821,8 @@
           }
         }
       } catch(e) { console.log('Save custom def error:', e); failure = e || 'save failed'; }
-      if (failure) { setSavePill(pill, 'error', failure); return; }   // an error stays up
-      setSavePill(pill, 'saved');
+      if (failure) { setSavePill(pill, 'error', failure, 'def'); return; }   // an error stays up
+      setSavePill(pill, 'saved', null, 'def');
       if (pill) setTimeout(() => {
         if (!pill.classList.contains('is-error') && !pill.classList.contains('is-saving')) pill.classList.remove('visible');
       }, 2000);
@@ -3813,6 +3836,15 @@
       // (this never resolves) and must not load or save anything meanwhile.
       try { brochureMode = await resolveBrochureMode(); }
       catch (e) { console.log('Mode check error:', e); brochureMode = 'legacy'; }
+      if (!sb) {
+        // The Supabase script (CDN, integrity-pinned) was blocked or failed its
+        // check. Nothing can save, so say so instead of failing silently.
+        const bar = document.createElement('div');
+        bar.setAttribute('role', 'alert');
+        bar.textContent = "This page didn't load properly, so your changes can't be saved. Refresh to try again.";
+        bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:10000;padding:10px 16px;text-align:center;font-family:var(--font-body);font-size:.9rem;color:#fff;background:#9b3b3b';
+        document.body.append(bar);
+      }
       if (brochureMode === 'portal') {
         const a = document.createElement('a');
         a.href = '/home'; a.textContent = '← Home';
@@ -3842,10 +3874,10 @@
         clearTimeout(notesTimers.get(baseId));
         notesTimers.set(baseId, setTimeout(async () => {
           const pill = document.getElementById(baseId + '-saved');
-          setSavePill(pill, 'saving');
+          setSavePill(pill, 'saving', null, 'notes');
           const failure = await saveNotes(baseId, t.value);
-          if (failure) { setSavePill(pill, 'error', failure); return; }   // an error stays up
-          setSavePill(pill, 'saved');
+          if (failure) { setSavePill(pill, 'error', failure, 'notes'); return; }   // an error stays up
+          setSavePill(pill, 'saved', null, 'notes');
           if (pill) setTimeout(() => {
             if (!pill.classList.contains('is-error') && !pill.classList.contains('is-saving')) pill.classList.remove('visible');
           }, 2000);

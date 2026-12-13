@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { countPickedMoments, daysUntil } from "../../assets/portal/moments.js";
+import { countdownLabel, countPickedMoments, daysUntil } from "../../assets/portal/moments.js";
 
 Deno.test("counts real picks only", () => {
   const rows = [
@@ -20,4 +20,17 @@ Deno.test("days until the wedding", () => {
   assertEquals(daysUntil("2027-06-05", new Date(2027, 5, 1, 15, 0)), 4);
   assertEquals(daysUntil("2027-06-05", new Date(2027, 5, 5, 9, 0)), 0);
   assertEquals(daysUntil("2027-06-05", new Date(2027, 5, 6)), -1);
+});
+
+Deno.test("countdown reads naturally and says nothing once the day has passed", () => {
+  assertEquals(countdownLabel(30), "30 days to go");
+  assertEquals(countdownLabel(2), "2 days to go");
+  assertEquals(countdownLabel(1), "Tomorrow");
+  assertEquals(countdownLabel(0), "Today");
+  assertEquals(countdownLabel(-3), "");
+});
+
+Deno.test("daysUntil counts calendar days from local midnight", () => {
+  assertEquals(daysUntil("2027-01-11", new Date(2027, 0, 10, 23, 59)), 1);
+  assertEquals(daysUntil("2027-01-10", new Date(2027, 0, 10, 0, 1)), 0);
 });

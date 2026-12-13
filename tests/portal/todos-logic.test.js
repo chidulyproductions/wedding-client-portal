@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { dueLabel, groupTodos, openCount } from "../../assets/portal/todos-logic.js";
+import { dueLabel, groupTodos, isOverdue, openCount } from "../../assets/portal/todos-logic.js";
 
 const today = new Date(2027, 2, 1); // Mar 1 2027
 const rows = [
@@ -34,4 +34,11 @@ Deno.test("due labels", () => {
   assertEquals(dueLabel("2027-03-02", today), "Due tomorrow");
   assertEquals(dueLabel("2027-04-20", today), "Due Apr 20");
   assertEquals(dueLabel("2027-02-27", today), "Overdue (Feb 27)");
+});
+
+Deno.test("isOverdue is decided by the date, not the label text", () => {
+  const today = new Date(2027, 0, 10);
+  assertEquals(isOverdue("2027-01-09", today), true);
+  assertEquals(isOverdue("2027-01-10", today), false);
+  assertEquals(isOverdue(null, today), false);
 });

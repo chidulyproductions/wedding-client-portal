@@ -12,7 +12,7 @@ function saveErrorMessage(err, online) {
   const raw = String((err && (err.message || err.code)) || err || '');
   // supabase-js reports a dropped connection as an error object whose message
   // is the fetch failure; browsers word it differently.
-  if (/failed to fetch|networkerror|network request failed|load failed|connection/i.test(raw)) {
+  if (/failed to fetch|networkerror|network request failed|load failed|connection|timed out/i.test(raw)) {
     return 'Connection error — not saved';
   }
   return 'Save failed — try again';
@@ -73,6 +73,39 @@ function safeHttpUrl(value) {
   }
 }
 
+// Custom-moment definition rows in build order: one anchored before another
+// custom moment comes after that moment, so its anchor exists when it is
+// placed. Other rows keep their order. A cycle or a missing anchor never
+// drops a row; leftovers go last in their original order.
+function orderCustomDefs(rows) {
+  const ids = new Set((rows || []).map(r => r.section_id.replace('custom-def-', '')));
+  const done = new Set();
+  const out = [];
+  let pending = (rows || []).slice();
+  while (pending.length) {
+    const next = [];
+    for (const r of pending) {
+      const a = r.anchor_before;
+      if (a && ids.has(a) && !done.has(a)) { next.push(r); continue; }
+      out.push(r);
+      done.add(r.section_id.replace('custom-def-', ''));
+    }
+    if (next.length === pending.length) { out.push(...next); break; }   // cycle
+    pending = next;
+  }
+  return out;
+}
+
+// Rejects if `promise` hasn't settled within `ms`, so a hung save shows an
+// error instead of "Saving…" forever. The original request is not cancelled.
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Save timed out')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl };
+  module.exports = { orderCustomDefs, withTimeout, saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl };
 }

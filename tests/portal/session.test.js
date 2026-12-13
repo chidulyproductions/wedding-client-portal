@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { linkErrorFromHash, pickWedding, safeNext, signinOutcome } from "../../assets/portal/session.js";
+import { linkErrorFromHash, pickWedding, safeNext, signinOutcome, urlWithoutEmptyHash } from "../../assets/portal/session.js";
 
 Deno.test("expired link is recognised", () => {
   assertEquals(linkErrorFromHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), "expired");
@@ -46,4 +46,17 @@ Deno.test("sign-in request outcome: only a real send failure is reported as one"
   assertEquals(signinOutcome({ status: 503 }), "failed");
   assertEquals(signinOutcome({ status: 0, name: "AuthRetryableFetchError" }), "failed");
   assertEquals(signinOutcome({ message: "Failed to fetch" }), "failed"); // network error: no status
+});
+
+Deno.test("401 and 403 mean the link was not sent", () => {
+  // A bad key or a captcha refusal: nothing went out, so say so.
+  assertEquals(signinOutcome({ status: 401 }), "failed");
+  assertEquals(signinOutcome({ status: 403 }), "failed");
+});
+
+Deno.test("the empty hash left by a sign-in link is dropped", () => {
+  assertEquals(urlWithoutEmptyHash("https://x.test/home#"), "/home");
+  assertEquals(urlWithoutEmptyHash("https://x.test/todos?x=1#"), "/todos?x=1");
+  assertEquals(urlWithoutEmptyHash("https://x.test/home"), null);
+  assertEquals(urlWithoutEmptyHash("https://x.test/home#section"), null);
 });

@@ -89,3 +89,35 @@ test('safeHttpUrl: only absolute http(s) links survive', () => {
     assert.equal(safeHttpUrl(bad), '', String(bad));
   }
 });
+
+// ── batch fixes, 2026-12-13 ──
+const { orderCustomDefs, withTimeout } = require('../portal-helpers.js');
+const def = (id, anchor) => ({ section_id: 'custom-def-' + id, anchor_before: anchor || null });
+
+test('orderCustomDefs: a moment anchored before another custom moment comes after it', () => {
+  const out = orderCustomDefs([def('custom-2', 'custom-1'), def('custom-1', 'first-dance')]);
+  assert.deepEqual(out.map(r => r.section_id), ['custom-def-custom-1', 'custom-def-custom-2']);
+});
+
+test('orderCustomDefs: chains resolve and unrelated rows keep their order', () => {
+  const out = orderCustomDefs([def('c3', 'c2'), def('x'), def('c2', 'c1'), def('c1')]);
+  assert.deepEqual(out.map(r => r.section_id), ['custom-def-x', 'custom-def-c1', 'custom-def-c2', 'custom-def-c3']);
+});
+
+test('orderCustomDefs: a cycle or a missing anchor never drops a row', () => {
+  const out = orderCustomDefs([def('a', 'b'), def('b', 'a'), def('c', 'gone')]);
+  assert.equal(out.length, 3);
+  assert.deepEqual(new Set(out.map(r => r.section_id)), new Set(['custom-def-a', 'custom-def-b', 'custom-def-c']));
+});
+
+test('withTimeout: a promise that settles in time passes through', async () => {
+  assert.equal(await withTimeout(Promise.resolve(7), 50), 7);
+});
+
+test('withTimeout: a hung promise rejects so the pill can show an error', async () => {
+  await assert.rejects(withTimeout(new Promise(() => {}), 20), /timed out/);
+});
+
+test('saveErrorMessage: a timeout reads as a connection error', () => {
+  assert.equal(saveErrorMessage(new Error('Save timed out'), true), 'Connection error — not saved');
+});
