@@ -97,11 +97,16 @@ function orderCustomDefs(rows) {
 }
 
 // Rejects if `promise` hasn't settled within `ms`, so a hung save shows an
-// error instead of "Saving…" forever. The original request is not cancelled.
-function withTimeout(promise, ms) {
+// error instead of "Saving…" forever. `onTimeout` should abort the request
+// (AbortController), so a slow write doesn't land after it was reported as
+// failed.
+function withTimeout(promise, ms, onTimeout) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Save timed out')), ms);
+    timer = setTimeout(() => {
+      if (onTimeout) { try { onTimeout(); } catch (e) { /* ignore */ } }
+      reject(new Error('Save timed out'));
+    }, ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

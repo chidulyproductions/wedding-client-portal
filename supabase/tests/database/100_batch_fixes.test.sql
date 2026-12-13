@@ -62,5 +62,17 @@ select is((select total_bytes from public.client_audio_usage()) >= 1500, true, '
 select is((select unreferenced_bytes from public.client_audio_usage()) >= 500, true, 'the stray file is unreferenced');
 reset role;
 
+-- The lock covers the audio folder: anon can't upload to or delete from it.
+insert into storage.objects (bucket_id, name, metadata) values
+  ('client-audio', 'lo---ck-2027-06-05/kept.mp3', '{"size": 10}');
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select throws_ok($$ insert into storage.objects (bucket_id, name) values ('client-audio', 'lo---ck-2027-06-05/new.mp3') $$,
+  '42501', null, 'anon cannot upload to a locked wedding''s folder');
+delete from storage.objects where bucket_id = 'client-audio' and name = 'lo---ck-2027-06-05/kept.mp3';
+reset role;
+select is((select count(*)::int from storage.objects where name = 'lo---ck-2027-06-05/kept.mp3'), 1,
+  'anon cannot delete a locked wedding''s audio');
+
 select * from finish();
 rollback;

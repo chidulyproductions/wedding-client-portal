@@ -121,3 +121,9 @@ test('withTimeout: a hung promise rejects so the pill can show an error', async 
 test('saveErrorMessage: a timeout reads as a connection error', () => {
   assert.equal(saveErrorMessage(new Error('Save timed out'), true), 'Connection error — not saved');
 });
+
+test('withTimeout: on timeout it calls onTimeout so the request can be aborted', async () => {
+  let aborted = false;
+  await assert.rejects(withTimeout(new Promise(() => {}), 10, () => { aborted = true; }), /timed out/);
+  assert.equal(aborted, true);
+});

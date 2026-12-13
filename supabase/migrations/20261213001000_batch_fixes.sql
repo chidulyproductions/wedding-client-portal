@@ -125,15 +125,17 @@ $$;
 create or replace function public.client_audio_usage()
 returns table (object_count bigint, total_bytes bigint, unreferenced_count bigint, unreferenced_bytes bigint)
 language sql stable security definer set search_path = public, storage as $$
-  with o as (
-    select so.name,
-           coalesce((so.metadata->>'size')::bigint, 0) as size,
-           exists (
-             select 1 from public.wedding_selections ws
-             where ws.audio_url is not null
-               and right(ws.audio_url, length(so.name) + 14) = '/client-audio/' || so.name
-           ) as referenced
+  -- One pass over each table (a hash join on the object name), so the cost
+  -- grows with objects + rows, not objects x rows.
+  with refs as (
+    select distinct substring(audio_url from '/client-audio/([^?]+)') as name
+    from public.wedding_selections
+    where audio_url like '%/client-audio/%'
+  ), o as (
+    select coalesce((so.metadata->>'size')::bigint, 0) as size,
+           (r.name is not null) as referenced
     from storage.objects so
+    left join refs r on r.name = so.name
     where so.bucket_id = 'client-audio'
   )
   select count(*),
@@ -144,3 +146,43 @@ language sql stable security definer set search_path = public, storage as $$
 $$;
 revoke all on function public.client_audio_usage() from public;
 grant execute on function public.client_audio_usage() to anon, authenticated, service_role;
+
+-- ── 4. The lock covers uploaded audio too ────────────────────────────────────
+-- Same policies as 20261211000300, plus: a locked wedding's folder takes no
+-- uploads or deletes except from the admin.
+drop policy if exists "client-audio insert" on storage.objects;
+drop policy if exists "client-audio delete" on storage.objects;
+
+create policy "client-audio insert" on storage.objects
+  for insert to anon, authenticated
+  with check (
+    bucket_id = 'client-audio'
+    and name ~ '^[a-z0-9-]+/[A-Za-z0-9._-]+$'
+    and name !~ '\.\.'
+    and (
+      public.is_admin()
+      or (
+        not public.key_is_locked(split_part(name, '/', 1))
+        and (
+          public.is_member(split_part(name, '/', 1))
+          or public.key_is_legacy_client(split_part(name, '/', 1))
+        )
+      )
+    )
+  );
+
+create policy "client-audio delete" on storage.objects
+  for delete to anon, authenticated
+  using (
+    bucket_id = 'client-audio'
+    and (
+      public.is_admin()
+      or (
+        not public.key_is_locked(public.audio_object_client_key(name))
+        and (
+          public.is_member(public.audio_object_client_key(name))
+          or public.key_is_open(public.audio_object_client_key(name))
+        )
+      )
+    )
+  );

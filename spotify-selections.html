@@ -2444,6 +2444,9 @@
     async function embedSpotify(sectionId, silent = false) {
       const linkInput = document.getElementById(sectionId + '-link');
       const url = linkInput.value.trim();
+      // Every save this submission makes (including the title save after the
+      // oEmbed lookup) belongs to it; a Clear in the meantime makes them stale.
+      const gen = clearGen[sectionId] || 0;
       if (!url) {
         if (!silent) linkInput.focus();
         return;
@@ -2467,7 +2470,7 @@
         const manualArea = getOrCreateManualArea(sectionId);
         manualArea.classList.add('visible');
         if (!silent) {
-          await saveSelection(sectionId, url, null, null);
+          await saveSelection(sectionId, url, null, null, gen);
           const titleInput = document.getElementById(sectionId + '-manual-input');
           if (titleInput) titleInput.focus();
         } else {
@@ -2521,11 +2524,12 @@
       if (clearEl) clearEl.classList.add('visible');
 
       // Save URL immediately — savedPill now managed by saveSelection
-      if (!silent) await saveSelection(sectionId, url, null, null);
+      if (!silent) await saveSelection(sectionId, url, null, null, gen);
       if (silent) savedPill.classList.add('visible');
 
       // Fetch song info in background — get title + (for SoundCloud) embed HTML
       fetchSongInfo(url, sectionId).then(info => {
+        if ((clearGen[sectionId] || 0) !== gen) return;   // cleared meanwhile
         if (platform === 'soundcloud' && info?.html) {
           setEmbed(info.html);
           // Fix SoundCloud iframe sizing
@@ -2540,7 +2544,7 @@
           updateProgram(sectionId, 'Song Selected', '', url);
         }
         if (!silent && info?.title && !titledByEdit) {
-          saveSelection(sectionId, url, info.title, info.artist || null);
+          saveSelection(sectionId, url, info.title, info.artist || null, gen);
         }
         // Keep the artist for the brochure line even when the title is the edit's.
         if (titledByEdit && info?.artist) songArtists[sectionId] = info.artist;
@@ -2639,6 +2643,7 @@
       try {
         if (sb) {
           setSavePill(pill, 'saving');
+          const ac = new AbortController();
           const { error } = await withTimeout(sb.from('wedding_selections').upsert({
             client_key: getClientKey(),
             section_id: 'announcement',
@@ -2648,7 +2653,7 @@
             notes: text,
             entered_by: 'client',
             updated_at: new Date().toISOString()
-          }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
+          }, { onConflict: 'client_key,section_id' }).abortSignal(ac.signal), SAVE_TIMEOUT_MS, () => ac.abort());
           if (error) { console.log('Announcement save error:', error); failure = error; }
         }
       } catch(e) { console.log('Announcement save error:', e); failure = e || 'save failed'; }
@@ -2739,10 +2744,15 @@
     // failed song save. The save that failed clears its own error.
     function setSavePill(pill, state, detail, source) {
       if (!pill) return;
-      if (state !== 'error' && source && pill.classList.contains('is-error')
-          && pill.dataset.errorSource && pill.dataset.errorSource !== source) return;
-      if (state === 'error' && source) pill.dataset.errorSource = source;
-      else delete pill.dataset.errorSource;
+      // Every save that has failed and not yet succeeded since, by source.
+      const failing = new Set((pill.dataset.errorSources || '').split(',').filter(Boolean));
+      if (state === 'error') { if (source) failing.add(source); }
+      else if (source) failing.delete(source);
+      else failing.clear();
+      if (failing.size) pill.dataset.errorSources = [...failing].join(',');
+      else delete pill.dataset.errorSources;
+      // Another save is still failing: keep its error up.
+      if (state !== 'error' && failing.size) return;
       pill.classList.remove('is-saving', 'is-error');
       pill.removeAttribute('title');
       pill.setAttribute('role', 'status');
@@ -2761,7 +2771,9 @@
     }
 
     // ── SAVE SELECTION TO SUPABASE ──
-    async function saveSelection(sectionId, spotifyUrl, songTitle, artist) {
+    // startGen: the clearGen value when the user's action began (defaults to
+    // now). A Clear after that point makes this save stale.
+    async function saveSelection(sectionId, spotifyUrl, songTitle, artist, startGen) {
       const savedPill = document.getElementById(sectionId + '-saved');
       try {
         if (!sb) {
@@ -2770,7 +2782,9 @@
           return false;
         }
         setSavePill(savedPill, 'saving', null, 'link');
-        const gen = clearGen[sectionId] || 0;
+        const gen = startGen ?? (clearGen[sectionId] || 0);
+        if ((clearGen[sectionId] || 0) !== gen) return false;   // cleared before it started
+        const ac = new AbortController();
         const { error } = await withTimeout(sb.from('wedding_selections').upsert({
           client_key: getClientKey(),
           section_id: sectionId,
@@ -2779,10 +2793,20 @@
           artist: artist || null,
           entered_by: 'client',
           updated_at: new Date().toISOString()
-        }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
+        }, { onConflict: 'client_key,section_id' }).abortSignal(ac.signal), SAVE_TIMEOUT_MS, () => ac.abort());
         // Cleared while the save was in flight: the clear wins, so this result
-        // must not repaint the pill or count the moment as selected.
-        if ((clearGen[sectionId] || 0) !== gen) return false;
+        // must not repaint the pill or count the moment as selected. The
+        // clear's DELETE may have reached the database first, so if this
+        // upsert landed and nothing new has been entered since, remove the
+        // row again.
+        if ((clearGen[sectionId] || 0) !== gen) {
+          const linkNow = document.getElementById(sectionId + '-link');
+          if (!error && !(linkNow && linkNow.value.trim()) && !audioUrls[sectionId]) {
+            await sb.from('wedding_selections').delete()
+              .eq('client_key', getClientKey()).eq('section_id', sectionId);
+          }
+          return false;
+        }
         if (error) {
           console.log('Save error:', error);
           setSavePill(savedPill, 'error', error, 'link');
@@ -2804,13 +2828,14 @@
     async function saveNotes(sectionId, notes) {
       try {
         if (!sb) return 'connection unavailable';
+        const ac = new AbortController();
         const { error } = await withTimeout(sb.from('wedding_selections').upsert({
           client_key: getClientKey(),
           section_id: sectionId + '-notes',
           notes: notes,
           entered_by: 'client',
           updated_at: new Date().toISOString()
-        }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
+        }, { onConflict: 'client_key,section_id' }).abortSignal(ac.signal), SAVE_TIMEOUT_MS, () => ac.abort());
         if (error) { console.log('Save notes error:', error); return error; }
         return null;
       } catch (err) {
@@ -2828,7 +2853,7 @@
 
       if (linkInput) linkInput.value = '';
       if (embedArea) embedArea.innerHTML = '';
-      if (savedPill) { savedPill.classList.remove('visible', 'is-saving', 'is-error'); delete savedPill.dataset.errorSource; }
+      if (savedPill) { savedPill.classList.remove('visible', 'is-saving', 'is-error'); delete savedPill.dataset.errorSources; }
       if (clearBtn) clearBtn.classList.remove('visible');
       clearGen[sectionId] = (clearGen[sectionId] || 0) + 1;   // any save in flight is now stale
       const manualArea = document.getElementById(sectionId + '-manual');
@@ -3785,6 +3810,7 @@
         if (brochureMode === 'portal') {
           // save-selection refuses switched-on weddings, so a member writes the
           // same row directly, through the database rules.
+          const ac = new AbortController();
           const { error } = await withTimeout(sb.from('wedding_selections').upsert({
             client_key: clientKey,
             section_id: 'custom-def-' + id,
@@ -3793,11 +3819,13 @@
             artist: null,
             notes: label || null,
             updated_at: new Date().toISOString(),
-          }, { onConflict: 'client_key,section_id' }), SAVE_TIMEOUT_MS);
+          }, { onConflict: 'client_key,section_id' }).abortSignal(ac.signal), SAVE_TIMEOUT_MS, () => ac.abort());
           if (error) { console.log('Custom moment save error:', error); failure = error; }
         } else {
+          const ac = new AbortController();
           const res = await withTimeout(fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/save-selection', {
             method: 'POST',
+            signal: ac.signal,
             headers: {
               'Content-Type': 'application/json',
               'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmbmxmdHhxZGVsY3JtYmNlaW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mzg5NDIsImV4cCI6MjA4ODUxNDk0Mn0._-XQuBtlKW0B87QDR6kF1wYU_0FQLjRnTPMJ7xIp59s',
@@ -3813,7 +3841,7 @@
               customDef: true,
               enteredBy: 'client'
             })
-          }), SAVE_TIMEOUT_MS);
+          }), SAVE_TIMEOUT_MS, () => ac.abort());
           if (!res.ok) {
             const body = await res.text();
             console.log('Custom moment save error:', res.status, body);
