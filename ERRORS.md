@@ -58,3 +58,4 @@ Same audit found Martin Garrix "Wherever You Are" and John Summit "Where You Are
 **What didn't work:** a plain `delete from storage.objects` in `100_batch_fixes.test.sql` aborted the whole file with "Direct deletion from storage tables is not allowed" (trigger `storage.protect_delete`), so RLS was never reached.
 **What worked:** `select set_config('storage.allow_delete_query', 'true', true);` before the delete, which is what the Storage API itself does. RLS then applies as in production.
 **Note for next time:** under Colima, start the stack with `supabase start -x vector` (the vector container can't mount Colima's docker.sock).
+To free the disk afterwards: `supabase stop --no-backup` then `colima delete -f --data`. Plain `colima delete` keeps a ~10 GB data disk at `~/.colima/_lima/_disks`.

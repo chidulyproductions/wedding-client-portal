@@ -98,7 +98,7 @@ pgTAP tests in `supabase/tests/database/`); `supabase/migrations-applied/` is th
 bash scripts/test.sh   # everything: SRI pin guard, build + dist check, pgTAP, deno, node
 ```
 
-`scripts/test.sh` needs `colima start` then `supabase start` for the pgTAP step. The Colima VM was deleted on 2026-12-12 to free disk, so the first start re-downloads the Supabase images (~12 GB). The pieces alone:
+`scripts/test.sh` needs `colima start` then `supabase start` for the pgTAP step. The Colima VM is deleted when not in use (last 2026-12-13) to free disk, so the first start re-downloads the Supabase images (~12 GB). Start with `supabase start -x vector`; free the space with `colima delete -f --data` (see `ERRORS.md`). The pieces alone:
 `node --test tests/*.test.js`, `deno test --allow-read tests/portal/ supabase/functions/`,
 `supabase test db`.
 
