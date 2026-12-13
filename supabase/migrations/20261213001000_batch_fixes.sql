@@ -15,7 +15,7 @@ language sql stable security definer set search_path = public as $$
   where client_key = p_client_key
 $$;
 revoke all on function public.key_is_locked(text) from public;
-grant execute on function public.key_is_locked(text) to anon, authenticated;
+grant execute on function public.key_is_locked(text) to anon, authenticated, service_role;
 
 create or replace function public.wedding_status(p_client_key text)
 returns table (portal_on boolean, locked boolean)
@@ -143,4 +143,4 @@ language sql stable security definer set search_path = public, storage as $$
   from o
 $$;
 revoke all on function public.client_audio_usage() from public;
-grant execute on function public.client_audio_usage() to anon, authenticated;
+grant execute on function public.client_audio_usage() to anon, authenticated, service_role;
