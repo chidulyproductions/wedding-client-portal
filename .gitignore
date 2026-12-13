@@ -20,8 +20,8 @@ Thumbs.db
 node_modules/
 npm-debug.log*
 
-# Netlify local
-.netlify/
+# Cloudflare / wrangler local
+.wrangler/
 
 # Personal notes
 *.rtf
