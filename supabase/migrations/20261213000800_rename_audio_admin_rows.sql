@@ -6,18 +6,20 @@
 -- key_is_open() is true for a key nobody owns, anyone could list or delete them.
 --
 -- Now a file's owner is found from every candidate: its folder name and the key
--- of every row whose audio_url points at it. In order: a switched-on folder
--- (a path can't be forged, a row can); then a switched-on wedding with a row
--- pointing at the file (a renamed wedding keeps its old-folder files, and an
--- open legacy wedding can't claim a closed wedding's file by pointing a row at
--- it); then the folder name, as before; root-level files fall back to a row.
+-- of every row whose audio_url points at it. In order:
+--   1. a switched-on folder (a path can't be forged, a row can);
+--   2. a switched-on wedding with a row pointing at the file, but only when the
+--      folder names no wedding at all, i.e. the file was left behind by a
+--      rename, or sits at the bucket root. A row can't take a file away from
+--      a wedding that still owns the folder;
+--   3. the folder name, as before; root-level files fall back to a row.
 create or replace function public.audio_object_client_key(p_name text)
 returns text language sql stable security definer set search_path = public as $$
   with refs as (
     select ws.client_key as k
     from public.wedding_selections ws
     where ws.audio_url is not null
-      and right(ws.audio_url, length(p_name) + 1) = '/' || p_name
+      and right(ws.audio_url, length(p_name) + 14) = '/client-audio/' || p_name
   ),
   folder as (
     select split_part(p_name, '/', 1) as k
@@ -25,7 +27,9 @@ returns text language sql stable security definer set search_path = public as $$
   )
   select coalesce(
     (select k from folder where not public.key_is_open(k)),
-    (select k from refs where not public.key_is_open(k) order by k limit 1),
+    (select k from refs where not public.key_is_open(k)
+       and not exists (select 1 from public.clients c, folder f where c.client_key = f.k)
+       order by k limit 1),
     (select k from folder),
     (select k from refs order by k limit 1)
   )

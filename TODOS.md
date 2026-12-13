@@ -155,3 +155,15 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 
 `supabase/tests/database/080_rename_audio_admin_rows.test.sql` (rename keeps audio with its wedding; admin-only `admin-reply` / `dj-setup-link` rows) was written but has never run. The same behaviour was verified on production by hand when it shipped. Next time `colima start && supabase start` is run, run `bash scripts/test.sh` and fix the test file if it disagrees with the live result.
 
+
+## Make the Admin Rename One Transaction
+**Priority:** P2 | **Effort:** S (human: ~1 h / CC: ~15 min)
+**Deferred because:** found by /review on fix/rename-audio-and-admin-only-rows (2026-12-12); it predates that branch.
+
+`admin.html` `saveEditName` / `saveEditDate` move the `wedding_selections` rows to the new key, then update `clients`, as two separate requests. Between them, or if the second fails, a switched-on wedding's rows sit under a key no switched-on wedding owns, so they are open to the anon key (the key is guessable: names plus date). Fix: a security-definer RPC `admin_rename_client(id, name, date)` that checks `is_admin()` and does both updates in one transaction; call it from both handlers.
+
+## save-selection Reports Success Even When the Write Fails
+**Priority:** P3 | **Effort:** XS
+**Deferred because:** pre-existing; not reachable today (each custom moment gets a new id).
+
+`supabase/functions/save-selection/index.ts` ignores the upsert's response and always returns `{ success: true }`, and posts without `?on_conflict=client_key,section_id`, so re-saving an existing id would 409 silently. Add the query string and return 500 when `!res.ok`.

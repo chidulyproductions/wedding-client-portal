@@ -48,12 +48,18 @@ select is((select count(*) from storage.objects where name = 'ana---ben-2027-06-
 select is((select count(*) from storage.objects where name = 'ed---flo-2027-08-14/edit.mp3'), 1::bigint,
   'anon still reaches a renamed switched-off wedding''s file');
 -- An open wedding pointing at the switched-on file does not take it over.
+-- 'aaa-open-…' sorts before 'ana---bea-…', so only the switched-on rule can win.
 select lives_ok($$ insert into public.wedding_selections (client_key, section_id, audio_url) values
-  ('ed---fay-2027-08-14', 'last-dance',
+  ('aaa-open-2027-01-01', 'last-dance',
    'http://x/storage/v1/object/public/client-audio/ana---ben-2027-06-05/song.mp3') $$,
-  'anon can still write normal rows on a switched-off wedding');
+  'anon can still write normal rows on an unknown key');
 select is((select count(*) from storage.objects where name = 'ana---ben-2027-06-05/song.mp3'), 0::bigint,
-  'a switched-on owner wins over an open wedding that references the same file');
+  'an open wedding referencing a switched-on file cannot reach it');
+reset role;
+select is(audio_object_client_key('ana---ben-2027-06-05/song.mp3'), 'ana---bea-2027-06-05',
+  'switched-on owner wins over an open row that sorts first');
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
 
 select throws_ok($$ insert into public.wedding_selections (client_key, section_id, notes) values
   ('ed---fay-2027-08-14', 'dj-setup-link', 'x') $$, '42501', null, 'anon cannot add a dj-setup-link row');
@@ -77,6 +83,19 @@ select throws_ok($$ insert into public.wedding_selections (client_key, section_i
 select lives_ok($$ insert into public.wedding_selections (client_key, section_id, notes) values
   ('ana---bea-2027-06-05', 'additional-notes', 'hi') $$, 'member can still write their own notes');
 reset role;
+
+-- A row from another switched-on wedding can't take a folder's file away.
+insert into storage.objects (bucket_id, name) values ('client-audio', 'ana---bea-2027-06-05/kept.mp3');
+insert into public.clients (id, name, wedding_date, email, portal_on) values
+  ('00000000-0000-0000-0000-0000000000c2', 'Aa & Ab', '2027-01-02', 'aa@test.invalid', true);
+insert into public.wedding_selections (client_key, section_id, audio_url) values
+  ('aa---ab-2027-01-02', 'first-dance', 'http://x/storage/v1/object/public/client-audio/ana---bea-2027-06-05/kept.mp3'),
+  ('aa---ab-2027-01-02', 'last-dance',  'http://x/storage/v1/object/public/client-audio/ed---fay-2027-08-14/open.mp3');
+select is(audio_object_client_key('ana---bea-2027-06-05/kept.mp3'), 'ana---bea-2027-06-05',
+  'switched-on folder beats another switched-on wedding''s row');
+select is(audio_object_client_key('ed---fay-2027-08-14/open.mp3'), 'ed---fay-2027-08-14',
+  'a switched-on wedding''s row cannot claim a file in an existing wedding''s folder');
+select is(audio_object_client_key('nobody/x.mp3'), 'nobody', 'unknown folder still names itself');
 
 -- Admin
 set local role authenticated;
