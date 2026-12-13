@@ -128,8 +128,6 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 **Priority:** P2 (P1 where marked) | **Effort:** S each
 **Deferred because:** found by the phase 1 task and final reviews (2026-12-12); none breaks a current couple, and each is outside the task that found it.
 
-- **P1, before the first switched-on wedding is renamed or re-dated:** a rename moves `wedding_selections` to the new key but storage objects stay under `<oldkey>/`; anyone can then delete them and the members can't. Move the objects in the rename flow, or block renames while the portal is on.
-- Members (like anonymous visitors on legacy weddings) can write `admin-reply` and `dj-setup-link` rows, so a couple could fake "Chris's reply". Restrict those section ids to admins in phase 2.
 - `spotify-auth` / `spotify-callback` have no OAuth `state` check; anyone who completes Spotify consent overwrites the stored token.
 - The public sign-in page can trigger sign-in emails to a known client's address (rate-limited, but it spends Google Workspace SMTP quota). Consider Turnstile.
 - `signinOutcome` treats every 4xx except 429 as sent; 401/403 should say the link wasn't sent.
@@ -150,4 +148,10 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 - Unknown paths (e.g. `/nope-404`) return 200 with the sign-in page, because Cloudflare Pages falls back to `index.html` when there's no `404.html`. Add a small `404.html` to `scripts/build.sh` if a real "not found" page is wanted.
 - Submitting an unknown email on `/` logs a 422 in the browser console (Supabase refuses the OTP because sign-ups are off). The page correctly shows the neutral "If that email is on a wedding…" message, so this is console noise only.
 - After a sign-in link lands, the address bar shows `/home#` (empty hash left behind). Clear it with `history.replaceState` once the session is set.
+
+## Run the pgTAP Suite Once the Local Stack Is Back
+**Priority:** P2 | **Effort:** S (human: ~20 min incl. ~12 GB download / CC: ~5 min)
+**Deferred because:** the local Supabase stack was deleted 2026-12-12 to free disk; Chris chose live checks over re-downloading it.
+
+`supabase/tests/database/080_rename_audio_admin_rows.test.sql` (rename keeps audio with its wedding; admin-only `admin-reply` / `dj-setup-link` rows) was written but has never run. The same behaviour was verified on production by hand when it shipped. Next time `colima start && supabase start` is run, run `bash scripts/test.sh` and fix the test file if it disagrees with the live result.
 
