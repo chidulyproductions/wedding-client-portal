@@ -1129,20 +1129,8 @@
         return;
       }
 
-      // Get current client data to compute old client key
-      const { data: client, error: fetchErr } = await sb.from('clients').select('name, wedding_date').eq('id', id).single();
-      if (fetchErr) { alert('Error: ' + fetchErr.message); return; }
-
-      const oldKey = deriveClientKey(client.name, client.wedding_date);
-      const newKey = deriveClientKey(newName, client.wedding_date);
-
-      // Migrate selections if key changed
-      if (oldKey !== newKey) {
-        const { error: migErr } = await sb.from('wedding_selections').update({ client_key: newKey }).eq('client_key', oldKey);
-        if (migErr) { alert('Error migrating selections: ' + migErr.message); return; }
-      }
-
-      const { error } = await sb.from('clients').update({ name: newName }).eq('id', id);
+      // One call, one transaction: the wedding and its rows move together.
+      const { error } = await sb.rpc('admin_rename_client', { p_id: id, p_name: newName, p_date: null });
       if (error) { alert('Error updating name: ' + error.message); return; }
       hideEdit('edit-name-' + id);
       loadClients();
@@ -1158,18 +1146,8 @@
         return;
       }
 
-      const { data: client, error: fetchErr } = await sb.from('clients').select('name, wedding_date').eq('id', id).single();
-      if (fetchErr) { alert('Error: ' + fetchErr.message); return; }
-
-      const oldKey = deriveClientKey(client.name, client.wedding_date);
-      const newKey = deriveClientKey(client.name, newDate);
-
-      if (oldKey !== newKey) {
-        const { error: migErr } = await sb.from('wedding_selections').update({ client_key: newKey }).eq('client_key', oldKey);
-        if (migErr) { alert('Error migrating selections: ' + migErr.message); return; }
-      }
-
-      const { error } = await sb.from('clients').update({ wedding_date: newDate }).eq('id', id);
+      // One call, one transaction: the wedding and its rows move together.
+      const { error } = await sb.rpc('admin_rename_client', { p_id: id, p_name: null, p_date: newDate });
       if (error) { alert('Error updating date: ' + error.message); return; }
       hideEdit('edit-date-' + id);
       loadClients();
