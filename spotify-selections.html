@@ -3750,8 +3750,14 @@
       section.style.display = '';
     }
 
+    // Reports through the moment's own saved pill: a moment whose name never
+    // reached the database still shows on screen but vanishes on reload, so
+    // the couple has to be told.
     async function saveCustomMomentDef(id, label) {
       const clientKey = getClientKey();
+      const pill = document.getElementById(id + '-saved');
+      setSavePill(pill, 'saving');
+      let failure = null;
       try {
         if (brochureMode === 'portal') {
           // save-selection refuses switched-on weddings, so a member writes the
@@ -3765,29 +3771,38 @@
             notes: label || null,
             updated_at: new Date().toISOString(),
           }, { onConflict: 'client_key,section_id' });
-          if (error) console.log('Custom moment save error:', error);
-          return;
+          if (error) { console.log('Custom moment save error:', error); failure = error; }
+        } else {
+          const res = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/save-selection', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmbmxmdHhxZGVsY3JtYmNlaW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mzg5NDIsImV4cCI6MjA4ODUxNDk0Mn0._-XQuBtlKW0B87QDR6kF1wYU_0FQLjRnTPMJ7xIp59s',
+              'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmbmxmdHhxZGVsY3JtYmNlaW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mzg5NDIsImV4cCI6MjA4ODUxNDk0Mn0._-XQuBtlKW0B87QDR6kF1wYU_0FQLjRnTPMJ7xIp59s'
+            },
+            body: JSON.stringify({
+              clientKey,
+              sectionId: 'custom-def-' + id,
+              spotifyUrl: null,
+              songTitle: null,
+              artist: null,
+              notes: label,   // store the label in notes
+              customDef: true,
+              enteredBy: 'client'
+            })
+          });
+          if (!res.ok) {
+            const body = await res.text();
+            console.log('Custom moment save error:', res.status, body);
+            failure = 'HTTP ' + res.status + ' ' + body;
+          }
         }
-        const res = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/save-selection', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmbmxmdHhxZGVsY3JtYmNlaW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mzg5NDIsImV4cCI6MjA4ODUxNDk0Mn0._-XQuBtlKW0B87QDR6kF1wYU_0FQLjRnTPMJ7xIp59s',
-            'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmbmxmdHhxZGVsY3JtYmNlaW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mzg5NDIsImV4cCI6MjA4ODUxNDk0Mn0._-XQuBtlKW0B87QDR6kF1wYU_0FQLjRnTPMJ7xIp59s'
-          },
-          body: JSON.stringify({
-            clientKey,
-            sectionId: 'custom-def-' + id,
-            spotifyUrl: null,
-            songTitle: null,
-            artist: null,
-            notes: label,   // store the label in notes
-            customDef: true,
-            enteredBy: 'client'
-          })
-        });
-        if (!res.ok) console.log('Custom moment save error:', res.status, await res.text());
-      } catch(e) { console.log('Save custom def error:', e); }
+      } catch(e) { console.log('Save custom def error:', e); failure = e || 'save failed'; }
+      if (failure) { setSavePill(pill, 'error', failure); return; }   // an error stays up
+      setSavePill(pill, 'saved');
+      if (pill) setTimeout(() => {
+        if (!pill.classList.contains('is-error') && !pill.classList.contains('is-saving')) pill.classList.remove('visible');
+      }, 2000);
     }
 
     // ── LOAD ON PAGE START ──
