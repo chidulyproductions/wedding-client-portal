@@ -22,6 +22,7 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 - `supabase/functions/` — every Edge Function, one folder each (table below).
 - `supabase/migrations/` — schema, plus the trigger that calls `notify-dj`.
 - `.github/workflows/keepalive.yml` — runs a real database query every 4 hours so the free-tier project is not paused (every 3 days was not enough; see `ERRORS.md`). Only Supabase Pro guarantees no pause.
+- `keepalive-worker/` — second, independent keep-alive: Cloudflare Worker `chiduly-supabase-keepalive`, cron `37 */4 * * *`, same `keepalive` RPC. Not part of the Pages build. Deploy by hand: `cd keepalive-worker && npx wrangler@4 deploy`. A failed run shows under the Worker's Cron Events in the Cloudflare dashboard.
 - `legacy-redirect/` — the only thing GitHub Pages serves now: forwarding pages for old links.
 
 ### Edge Functions (all deployed on Supabase)

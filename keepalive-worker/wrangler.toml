@@ -1,0 +1,16 @@
+# Deploy: cd keepalive-worker && npx wrangler@4 deploy
+# Not part of the Pages site (scripts/build.sh never copies this folder).
+name = "chiduly-supabase-keepalive"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[triggers]
+# Every 4 hours at :37, offset from the GitHub keep-alive (:17), so the two
+# pingers spread the requests out.
+crons = ["37 */4 * * *"]
+
+[vars]
+SUPABASE_URL = "https://lfnlftxqdelcrmbceiob.supabase.co"
+# The public anon key, the same one shipped in assets/portal/config.js.
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmbmxmdHhxZGVsY3JtYmNlaW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mzg5NDIsImV4cCI6MjA4ODUxNDk0Mn0._-XQuBtlKW0B87QDR6kF1wYU_0FQLjRnTPMJ7xIp59s"
