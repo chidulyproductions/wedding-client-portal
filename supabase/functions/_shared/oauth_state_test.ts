@@ -1,25 +1,52 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { signState, verifyState } from "./oauth_state.ts";
+import { consumeState, issueState } from "./oauth_state.ts";
 
-const secret = "test-secret";
-const t0 = 1_800_000_000_000;
+const env = { url: "https://x.supabase.co", serviceKey: "svc" };
 
-Deno.test("a state the server signed verifies within ten minutes", async () => {
-  const s = await signState(secret, t0);
-  assertEquals(await verifyState(secret, s, t0 + 9 * 60_000), true);
+function recorder(reply: () => Response) {
+  const calls: { url: string; body: unknown; auth: string | null }[] = [];
+  const f = ((input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({
+      url: String(input),
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+      auth: new Headers(init?.headers).get("Authorization"),
+    });
+    return Promise.resolve(reply());
+  }) as typeof fetch;
+  return { f, calls };
+}
+
+Deno.test("issueState asks the database for a new one-time state, with the service key", async () => {
+  const { f, calls } = recorder(() => Response.json("a1b2c3"));
+  assertEquals(await issueState(env, f), "a1b2c3");
+  assertEquals(calls[0].url, "https://x.supabase.co/rest/v1/rpc/new_spotify_oauth_state");
+  assertEquals(calls[0].auth, "Bearer svc");
 });
 
-Deno.test("an expired state is refused", async () => {
-  const s = await signState(secret, t0);
-  assertEquals(await verifyState(secret, s, t0 + 11 * 60_000), false);
+Deno.test("issueState fails loudly rather than handing out a state the callback won't know", async () => {
+  const { f } = recorder(() => new Response("x", { status: 500 }));
+  let threw = false;
+  try { await issueState(env, f); } catch { threw = true; }
+  assertEquals(threw, true);
 });
 
-Deno.test("a state signed with another key, tampered or missing is refused", async () => {
-  const s = await signState("other", t0);
-  assertEquals(await verifyState(secret, s, t0), false);
-  const good = await signState(secret, t0);
-  const [n, exp, mac] = good.split(".");
-  assertEquals(await verifyState(secret, `${n}.${Number(exp) + 999999}.${mac}`, t0), false);
-  assertEquals(await verifyState(secret, null, t0), false);
-  assertEquals(await verifyState(secret, "garbage", t0), false);
+Deno.test("consumeState uses the state up and accepts it once", async () => {
+  const { f, calls } = recorder(() => Response.json(true));
+  assertEquals(await consumeState(env, "a1b2c3", f), true);
+  assertEquals(calls[0].url, "https://x.supabase.co/rest/v1/rpc/consume_spotify_oauth_state");
+  assertEquals(calls[0].body, { p_state: "a1b2c3" });
+});
+
+Deno.test("an unknown, used or expired state is refused", async () => {
+  const { f } = recorder(() => Response.json(false));
+  assertEquals(await consumeState(env, "a1b2c3", f), false);
+});
+
+Deno.test("a missing state is refused without asking; a failed lookup is refused", async () => {
+  const { f, calls } = recorder(() => Response.json(true));
+  assertEquals(await consumeState(env, null, f), false);
+  assertEquals(await consumeState(env, "", f), false);
+  assertEquals(calls.length, 0);
+  const fail = recorder(() => new Response("x", { status: 500 }));
+  assertEquals(await consumeState(env, "a1b2c3", fail.f), false);
 });
