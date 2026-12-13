@@ -156,11 +156,11 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 `supabase/tests/database/080_rename_audio_admin_rows.test.sql` (rename keeps audio with its wedding; admin-only `admin-reply` / `dj-setup-link` rows) and `090_admin_rename_client.test.sql` (one-transaction rename) were written but have never run. The same behaviour was verified on production by hand when each shipped. Next time `colima start && supabase start` is run, run `bash scripts/test.sh` and fix the test file if it disagrees with the live result.
 
 
-## save-selection Reports Success Even When the Write Fails
-**Priority:** P3 | **Effort:** XS
-**Deferred because:** pre-existing; not reachable today (each custom moment gets a new id).
+## Tell the Couple When a Custom Moment's Name Fails to Save
+**Priority:** P3 | **Effort:** S
+**Deferred because:** custom moments have no save pill; adding one is new UI, out of scope for the save-selection fix.
 
-`supabase/functions/save-selection/index.ts` ignores the upsert's response and always returns `{ success: true }`, and posts without `?on_conflict=client_key,section_id`, so re-saving an existing id would 409 silently. Add the query string and return 500 when `!res.ok`.
+`saveCustomMomentDef` in `spotify-selections.html` only logs a failed save (both the signed-in and the old-link path). The moment shows on screen but vanishes on reload. Report it through `setSavePill(..., 'error', ...)` or a similar visible cue.
 
 ## Rename Follow-ups (from the atomic-rename review, 2026-12-13)
 **Priority:** P3 | **Effort:** S each

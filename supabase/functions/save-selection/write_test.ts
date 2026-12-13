@@ -25,6 +25,16 @@ Deno.test("upserts on the (client_key, section_id) key", async () => {
   assertEquals(row.section_id, "custom-def-1");
   assertEquals(row.song_title, "__custom_def__");
   assertEquals(row.notes, "Label");
+  const h = f.calls[0].init.headers as Record<string, string>;
+  assertEquals(h["Prefer"], "resolution=merge-duplicates");
+  assertEquals(h["apikey"], "service-key");
+  assertEquals(h["Authorization"], "Bearer service-key");
+});
+
+Deno.test("an empty label is stored as null", async () => {
+  const f = fakeFetch(201);
+  await writeCustomDef(env, "k", "custom-def-1", "", f.impl);
+  assertEquals(JSON.parse(String(f.calls[0].init.body)).notes, null);
 });
 
 Deno.test("a failed write throws instead of reporting success", async () => {

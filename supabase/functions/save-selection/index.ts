@@ -36,10 +36,8 @@ Deno.serve(async (req) => {
 
     // Label stored in notes, no spotify_url. Throws on a failed write,
     // which the catch below turns into a 500.
-    await writeCustomDef(
-      { url: Deno.env.get('SUPABASE_URL')!, key: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')! },
-      clientKey, sectionId, notes,
-    );
+    const { url, serviceKey } = serviceEnv();
+    await writeCustomDef({ url, key: serviceKey }, clientKey, sectionId, notes);
 
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
