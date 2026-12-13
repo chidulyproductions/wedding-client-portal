@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <title>Moved to clients.chiduly.com</title>
+  <script>
+    // Keep the query (name/date) and the hash (sign-in tokens from old emails).
+    var path = location.pathname.replace(/^\/wedding-client-portal/, '').replace(/\.html$/, '').replace(/\/index$/, '/');
+    if (path === '' ) path = '/';
+    location.replace('https://clients.chiduly.com' + path + location.search + location.hash);
+  </script>
+</head>
+<body>
+  <p>This page moved to <a href="https://clients.chiduly.com">clients.chiduly.com</a>.</p>
+</body>
+</html>

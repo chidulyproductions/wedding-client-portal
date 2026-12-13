@@ -1,0 +1,29 @@
+name: GitHub Pages redirect stub
+# GitHub Pages now serves only legacy-redirect/, which forwards every old
+# github.io link to clients.chiduly.com. The real site deploys on Cloudflare.
+on:
+  push:
+    branches: [main]
+    paths: [legacy-redirect/**, .github/workflows/pages-redirect.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: legacy-redirect
+      - id: deployment
+        uses: actions/deploy-pages@v4

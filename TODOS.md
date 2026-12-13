@@ -77,3 +77,69 @@ The repo is public and GitHub Pages serves every file, including `CLAUDE.md`, wh
 that RLS is off on `wedding_selections` and that anyone can upload to the `client-audio` bucket.
 GitHub Pages on a private repo needs a paid plan; the alternative is moving hosting to Netlify
 (already connected) and making the repo private.
+
+
+## Client Portal: Couples build their own quote
+**Priority:** P3 | **Effort:** M
+**Depends on:** Client portal phase 2 (Estimates)
+
+Offer the undeployed quote page (`00_Wedding Auto-Invoice App/quote-page/` in the business folder) as an Estimates option inside the portal. Deferred from `docs/designs/client-portal.md` (2026-12-10): phase 2 shows Chris's Wave estimates only.
+
+## Client Portal: Card payments off Wave
+**Priority:** P3 | **Effort:** M
+**Depends on:** Client portal phase 2 (Money)
+
+Replace the "Pay on Wave" links with Stripe or Square checkout that marks payments paid automatically. Deferred 2026-12-10: Chris chose to keep Wave so bookkeeping does not change.
+
+## Client Portal: Planner access
+**Priority:** P4 | **Effort:** S
+**Depends on:** Client portal phase 1
+
+Let a wedding planner be a read-only member of a wedding. Deferred 2026-12-10 as not needed for v1.
+
+## Client Portal: Other client types
+**Priority:** P4 | **Effort:** L
+**Depends on:** Client portal phases 1–3
+
+Extend the portal beyond weddings (corporate, private events). Deferred 2026-12-10: weddings first.
+
+## Supabase: Stop the Free-Tier Pause Before Couples Sign In
+**Priority:** P1 | **Effort:** S
+**Depends on:** a decision from Chris (cost)
+**Deferred because:** found 2026-12-11 while resuming client portal phase 1; it is a billing call.
+
+The project paused for inactivity and stayed paused from about 2026-10-19 until Chris resumed it on 2026-12-11, taking the music pages and admin down. `.github/workflows/keepalive.yml` pinged `clients` every 3 days and still did not prevent it (its last success was 2026-10-16; every run since failed with curl exit 6, host not found). Supabase's docs say only the Pro plan guarantees no inactivity pause. Decide before the first couple is invited to the portal: upgrade to Pro, or change the keep-alive to do real reads that count as activity and alert loudly when it fails.
+
+## Notifications: One Monthly Summary Email to Chris
+**Priority:** P2 | **Effort:** M
+**Depends on:** client portal phase 1 live (the `todos` table and the selections audit log)
+**Deferred because:** Chris decided on 2026-12-11 that he wants one summary email a month, not one email per change, for both music picks and couple to-dos. Phase 1's per-change to-do email (plan Task 12) was built, reviewed and then reverted (commits a7e33ba and c5a3abc, reverted in ba725ae and ff95cb1).
+
+Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Function once a month. The function reads the month's changes with the service role (`wedding_selections_audit` for music picks; `todos` rows added or ticked off by couples) and sends Chris a single email grouped by wedding. Nothing goes to clients. Lessons from the reverted per-change version, which the review found:
+- pg_net's functions live in schema `net`, and `net.http_post` takes a jsonb body. The production trigger `notify_dj_on_selection_change` calls `pg_net.http_post` with a text body, so it always fails silently. Only 1 of 10 clients has `last_notified_at` set (2026-04-04). Drop or replace that trigger when the summary ships.
+- Never let an anon-callable function email text taken from its request. Read the data from the database instead, and escape it in the email.
+- Run `create extension if not exists pg_net with schema extensions;` if anything still calls pg_net in production.
+
+## Client Page: Guard decodeURIComponent in audioPathFromUrl
+**Priority:** P3 | **Effort:** S
+**Deferred because:** found 2026-12-11 by the adversarial review of PR #38; pre-existing, not part of that change.
+
+`audioPathFromUrl` in `spotify-selections.html` calls `decodeURIComponent` without a try/catch. A malformed `%` in a stored `audio_url` throws inside `deleteAudioObject`, which skips the "Save failed" message or the cleanup after it. `scripts/storage-watch.js` already guards the same call; do the same here.
+
+## Client Portal Phase 1: Deferred Review Items
+**Priority:** P2 (P1 where marked) | **Effort:** S each
+**Deferred because:** found by the phase 1 task and final reviews (2026-12-12); none breaks a current couple, and each is outside the task that found it.
+
+- **P1, before the first switched-on wedding is renamed or re-dated:** a rename moves `wedding_selections` to the new key but storage objects stay under `<oldkey>/`; anyone can then delete them and the members can't. Move the objects in the rename flow, or block renames while the portal is on.
+- Members (like anonymous visitors on legacy weddings) can write `admin-reply` and `dj-setup-link` rows, so a couple could fake "Chris's reply". Restrict those section ids to admins in phase 2.
+- `spotify-auth` / `spotify-callback` have no OAuth `state` check; anyone who completes Spotify consent overwrites the stored token.
+- The public sign-in page can trigger sign-in emails to a known client's address (rate-limited, but it spends Google Workspace SMTP quota). Consider Turnstile.
+- `signinOutcome` treats every 4xx except 429 as sent; 401/403 should say the link wasn't sent.
+- `scripts/storage-watch.js` reads as anon: once a wedding is switched on it can't see that wedding's rows or folder, so it under-reports and has a stale header comment. Run it with a service key from the workflow secret, or count via an RPC.
+- `wedding_status` combines `locked` across rows sharing a `client_key`, archived ones included (`client_key` is not unique; production had 0 duplicates on 2026-12-12). Make `client_key` unique or filter `locked` to active rows.
+- SRI guard in `scripts/test.sh` would miss an extra unpinned `supabase-js@2/...` tag on a page that also has a pinned one.
+- Edge Functions: `isAdminToken` can throw outside a try (bare 500); `/api/send-link` treats any 422 as "exists", echoes upstream 502 text to the admin, and a fetch throw gives a bare 500.
+- Brochure sign-in: OTP throw leaves the button disabled; a CDN/SRI failure is silent; top-level `getSession` unguarded; the lock overlay is skipped if the dynamic import fails, and the lock is enforced only in the page (no RLS check on `locked`).
+- To-dos page: edits aren't trimmed and can't change the due date; stale toggle/error state; overdue styling keyed on label text; countdown untested. Admin panel: `sendInvite` ignores the `invited_at` update error; panel shows empty lists on a query failure; `showModal()` on an open dialog (older Safari?).
+- Database: seeded due dates are static; no seeding when a client is inserted with `portal_on = true`; `audio_object_client_key` and `member_display_name` grants; `limit 1` without order in `audio_object_client_key`; `is_admin()` not wrapped in `(select …)` in policies; pgTAP gaps (060 has no UPDATE path).
+- Retire the Supabase `load-selections` / `save-selection` Edge Functions once no wedding uses the legacy path.

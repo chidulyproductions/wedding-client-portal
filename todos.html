@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>To-dos · Chi Duly Productions</title>
+  <meta name="robots" content="noindex">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/portal/portal.css">
+  <style>
+    .todo { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .todo input[type=checkbox] { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--accent); }
+    .todo .body { flex: 1; }
+    .todo.done .text { text-decoration: line-through; color: var(--gray); }
+    .todo .meta { font-size: .85rem; color: var(--gray); }
+    .todo .meta.overdue { color: #9b2c2c; }
+    .row { display: flex; gap: 8px; } .row input[type=text] { flex: 1; } .row input[type=date] { width: 160px; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+</head>
+<body>
+<main>
+  <div class="topbar"><a id="back" href="/home">← Home</a><button class="btn-quiet" id="out">Sign out</button></div>
+  <h1>To-dos</h1>
+  <h2>Couple</h2>
+  <div id="couple"></div>
+  <form id="add" class="row" style="margin-top:12px">
+    <input id="new-body" type="text" maxlength="500" placeholder="Add something to do" aria-label="New to-do">
+    <input id="new-due" type="date" aria-label="Due date (optional)">
+    <button class="btn" type="submit">Add</button>
+  </form>
+  <h2>Chris</h2>
+  <div id="chris"></div>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+</main>
+<script type="module">
+  import { requireWedding, signOut } from "/assets/portal/session.js";
+  import { groupTodos, dueLabel } from "/assets/portal/todos-logic.js";
+
+  document.getElementById("out").addEventListener("click", signOut);
+  const { sb, session, wedding, weddings } = await requireWedding();
+  if (weddings.length > 1) document.getElementById("back").href = `/home?w=${wedding.client_id}`;
+  const msg = document.getElementById("msg");
+  const fail = (text) => { msg.className = "msg error"; msg.textContent = text; };
+
+  async function load() {
+    const { data, error } = await sb.from("todos").select("*").eq("client_id", wedding.client_id);
+    if (error) return fail("Couldn't load the list. Refresh to try again.");
+    render(groupTodos(data, session.user.email));
+  }
+
+  function item(t) {
+    const row = document.createElement("div");
+    row.className = "todo" + (t.done_at ? " done" : "");
+    const box = document.createElement("input");
+    box.type = "checkbox"; box.checked = !!t.done_at; box.disabled = !t.canToggle;
+    box.setAttribute("aria-label", t.body);
+    box.addEventListener("change", async () => {
+      box.disabled = true;
+      const { error } = await sb.rpc("todo_set_done", { p_id: t.id, p_done: box.checked });
+      if (error) fail("That didn't save. Try again.");
+      await load();
+    });
+    const body = document.createElement("div"); body.className = "body";
+    const text = document.createElement("div"); text.className = "text"; text.textContent = t.body;
+    const meta = document.createElement("div"); meta.className = "meta";
+    const due = t.done_at ? "" : dueLabel(t.due_date);
+    if (due.startsWith("Overdue")) meta.classList.add("overdue");
+    const done = t.done_at
+      ? `Done${t.done_by ? " by " + t.done_by : ""}, ${new Date(t.done_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+      : "";
+    meta.textContent = [due, done].filter(Boolean).join(" · ");
+    body.append(text, meta);
+    row.append(box, body);
+    if (t.canEdit) {
+      const edit = document.createElement("button"); edit.className = "btn-quiet"; edit.textContent = "Edit";
+      edit.addEventListener("click", async () => {
+        const next = prompt("Edit to-do", t.body);
+        if (next === null || !next.trim()) return;
+        const { error } = await sb.rpc("todo_edit", { p_id: t.id, p_body: next, p_due: t.due_date });
+        if (error) fail("That didn't save. Try again.");
+        await load();
+      });
+      const del = document.createElement("button"); del.className = "btn-quiet"; del.textContent = "Delete";
+      del.addEventListener("click", async () => {
+        if (!confirm("Delete this to-do?")) return;
+        const { error } = await sb.rpc("todo_delete", { p_id: t.id });
+        if (error) fail("That didn't delete. Try again.");
+        await load();
+      });
+      row.append(edit, del);
+    }
+    return row;
+  }
+
+  function render(groups) {
+    for (const who of ["couple", "chris"]) {
+      const el = document.getElementById(who);
+      el.replaceChildren(...groups[who].map(item));
+      if (!groups[who].length) {
+        const p = document.createElement("p"); p.className = "sub"; p.textContent = "Nothing here.";
+        el.append(p);
+      }
+    }
+  }
+
+  document.getElementById("add").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = document.getElementById("new-body").value.trim();
+    if (!body) return;
+    const due = document.getElementById("new-due").value || null;
+    const { error } = await sb.rpc("todo_add", { p_client_id: wedding.client_id, p_body: body, p_due: due });
+    if (error) return fail("That didn't save. Try again.");
+    document.getElementById("new-body").value = ""; document.getElementById("new-due").value = "";
+    msg.textContent = ""; await load();
+  });
+
+  await load();
+</script>
+</body>
+</html>

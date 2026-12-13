@@ -1,3 +1,6 @@
+import { isPortalOnKey } from '../_shared/portal_guard.ts';
+import { serviceEnv } from '../_shared/admin.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -15,6 +18,12 @@ Deno.serve(async (req) => {
     if (!clientKey) {
       return new Response(JSON.stringify({ error: 'Missing clientKey' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (await isPortalOnKey(clientKey, serviceEnv())) {
+      return new Response(JSON.stringify({ error: 'portal_on' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 

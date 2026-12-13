@@ -1,6 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { selectExportSections, orderPrefix, extractSpotifyPlaylistId, extractTrackUrisFromEmbedHtml } from "./selection.ts"
+import { bearer, isAdminToken, serviceEnv } from "../_shared/admin.ts";
 
 const SPOTIFY_CLIENT_ID = Deno.env.get("SPOTIFY_CLIENT_ID")!;
 const SPOTIFY_CLIENT_SECRET = Deno.env.get("SPOTIFY_CLIENT_SECRET")!;
@@ -146,6 +147,13 @@ async function fetchPlaylistTrackUris(playlistId: string, accessToken: string): 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (!(await isAdminToken(bearer(req), serviceEnv()))) {
+    return new Response(JSON.stringify({ error: "admins only" }), {
+      status: 403,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 
   try {

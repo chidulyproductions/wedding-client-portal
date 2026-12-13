@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your wedding · Chi Duly Productions</title>
+  <meta name="robots" content="noindex">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/portal/portal.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+</head>
+<body>
+<main>
+  <div class="topbar"><span>Chi Duly Productions</span><button class="btn-quiet" id="out">Sign out</button></div>
+  <h1 id="names">Loading…</h1>
+  <p class="sub" id="when"></p>
+  <div id="cards"></div>
+</main>
+<script type="module">
+  import { requireWedding, signOut } from "/assets/portal/session.js";
+  import { countPickedMoments, daysUntil } from "/assets/portal/moments.js";
+  import { groupTodos, openCount } from "/assets/portal/todos-logic.js";
+
+  document.getElementById("out").addEventListener("click", signOut);
+  const { sb, session, wedding, weddings } = await requireWedding();
+  const w = weddings.length > 1 ? `&w=${wedding.client_id}` : "";
+
+  document.getElementById("names").textContent = wedding.name;
+  const days = daysUntil(wedding.wedding_date);
+  const dateText = new Date(wedding.wedding_date + "T12:00:00").toLocaleDateString("en-US",
+    { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const countdown = days > 1 ? `${days} days to go` : days === 1 ? "Tomorrow" : days === 0 ? "Today" : "";
+  document.getElementById("when").textContent =
+    [dateText, wedding.venue, countdown].filter(Boolean).join(" · ");
+
+  function card(href, title, line) {
+    const a = document.createElement("a"); a.className = "card"; a.href = href;
+    const h = document.createElement("h2"); h.textContent = title;
+    const p = document.createElement("p"); p.textContent = line;
+    a.append(h, p); return a;
+  }
+
+  const cards = document.getElementById("cards");
+  const [todosRes, selRes] = await Promise.all([
+    sb.from("todos").select("*").eq("client_id", wedding.client_id),
+    sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key),
+  ]);
+
+  // Cards appear only when they have something in them.
+  if (!todosRes.error && todosRes.data.length) {
+    const open = openCount(groupTodos(todosRes.data, session.user.email));
+    cards.append(card(`/todos?x=1${w}`, "To-dos", open ? `${open} open for you` : "All caught up"));
+  }
+  const musicHref = `/music?name=${encodeURIComponent(wedding.name)}&date=${wedding.wedding_date}`;
+  const picked = selRes.error ? null : countPickedMoments(selRes.data);
+  cards.append(card(musicHref, "Music",
+    picked === null ? "Your music program" : picked ? `${picked} moments picked` : "Start picking your songs"));
+  if (todosRes.error || selRes.error) {
+    const p = document.createElement("p"); p.className = "msg error";
+    p.textContent = "Some details didn't load. Refresh to try again.";
+    cards.append(p);
+  }
+</script>
+</body>
+</html>

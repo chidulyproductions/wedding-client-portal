@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin — Chi Duly Productions</title>
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,700;1,6..96,400&family=Raleway:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
   <script src="portal-helpers.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -697,6 +697,7 @@
       <div class="topbar-right">
         <button class="logout-btn" onclick="adminLogout()">Sign Out</button>
         <button id="spotify-btn" class="action-btn" onclick="connectSpotify()" style="margin-left:12px;">Connect Spotify</button>
+        <button class="action-btn" onclick="openTemplatePanel()" style="margin-left:12px;">To-do template</button>
       </div>
     </div>
 
@@ -739,10 +740,11 @@
   <script>
     const SUPABASE_URL = 'https://lfnlftxqdelcrmbceiob.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxmbmxmdHhxZGVsY3JtYmNlaW9iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI5Mzg5NDIsImV4cCI6MjA4ODUxNDk0Mn0._-XQuBtlKW0B87QDR6kF1wYU_0FQLjRnTPMJ7xIp59s';
-    const BASE_URL = 'https://chidulyproductions.github.io/wedding-client-portal/spotify-selections.html';
+    const BASE_URL = 'https://clients.chiduly.com/spotify-selections';
 
     const { createClient } = supabase;
     const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.__adminSb = sb;
     let showArchivedClients = false;
 
     // ── AUTH ──
@@ -912,6 +914,7 @@
                 <button class="action-btn" onclick="showEdit(${jsArg('edit-date-' + c.id)}, ${jsArg('edit-date-input-' + c.id)})">Edit Date</button>
                 <button class="action-btn" onclick="showEditEmail(${jsArg(c.id)})">Edit Email</button>
                 <button class="action-btn lock" onclick="toggleLock(${jsArg(c.id)}, ${c.locked ? 'true' : 'false'})">${c.locked ? 'Unlock' : 'Lock'}</button>
+                <button class="action-btn" onclick="openPortalPanel(${jsArg(c.id)})">Portal${c.portal_on ? ' · on' : ''}</button>
                 <button class="action-btn" onclick="toggleNotesRow(${jsArg(c.id)})" style="${clientNote ? 'color:#b06878;font-weight:600;' : ''}">Notes${clientNote ? ' ●' : ''}</button>
                 <button class="action-btn" onclick="exportToSpotify(${jsArg(ck)}, ${jsArg(c.name)}, this)">Export ♫</button>
                 <button class="action-btn" data-link="${esc(seratoUrl)}" onclick="seratoSetup(${jsArg(c.id)}, this)"
@@ -1007,7 +1010,6 @@
       const extraRaw = document.getElementById('send-extra-emails').value.trim();
       const extras = extraRaw ? extraRaw.split(',').map(e => e.trim()).filter(Boolean) : [];
       const allEmails = [email, ...extras];
-      const redirectTo = `${BASE_URL}?name=${encodeURIComponent(name)}&date=${encodeURIComponent(date)}`;
       const msgEl = document.getElementById('send-modal-msg');
       const btn = document.getElementById('send-modal-btn');
 
@@ -1016,12 +1018,18 @@
       msgEl.className = 'modal-msg';
 
       const errors = [];
+      const { data: { session } } = await sb.auth.getSession();
+      const path = '/spotify-selections?name=' + encodeURIComponent(name) + '&date=' + encodeURIComponent(date);
       for (const addr of allEmails) {
-        const { error } = await sb.auth.signInWithOtp({
-          email: addr,
-          options: { emailRedirectTo: redirectTo, shouldCreateUser: true }
+        const res = await fetch('/api/send-link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (session?.access_token || '') },
+          body: JSON.stringify({ email: addr, redirectPath: path }),
         });
-        if (error) errors.push(addr + ': ' + error.message);
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          errors.push(addr + ': ' + (body.error || res.status));
+        }
       }
 
       if (errors.length) {
@@ -1452,5 +1460,7 @@
       }
     }
   </script>
+  <script type="module" src="/assets/admin/portal-admin.js"></script>
+  <dialog id="portal-dialog" style="max-width:720px;width:92vw;background:#1a1720;color:#f0ecf5;border:1px solid #2e2a35;border-radius:12px;padding:24px"></dialog>
 </body>
 </html>

@@ -1,0 +1,49 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { linkErrorFromHash, pickWedding, safeNext, signinOutcome } from "../../assets/portal/session.js";
+
+Deno.test("expired link is recognised", () => {
+  assertEquals(linkErrorFromHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), "expired");
+  assertEquals(linkErrorFromHash("#error=server_error&error_code=unexpected_failure"), "error");
+  assertEquals(linkErrorFromHash("#access_token=abc&type=magiclink"), null);
+  assertEquals(linkErrorFromHash(""), null);
+});
+
+const a = { client_id: "c1", name: "A" };
+const b = { client_id: "c2", name: "B" };
+
+Deno.test("one wedding is picked", () => {
+  assertEquals(pickWedding([a], null), { wedding: a });
+});
+Deno.test("requested wedding is picked", () => {
+  assertEquals(pickWedding([a, b], "c2"), { wedding: b });
+});
+Deno.test("several weddings, none requested: choose", () => {
+  assertEquals(pickWedding([a, b], null), { choose: [a, b] });
+});
+Deno.test("a request for someone else's wedding is ignored", () => {
+  assertEquals(pickWedding([a], "c9"), { wedding: a });
+});
+Deno.test("no weddings", () => {
+  assertEquals(pickWedding([], null), { none: true });
+});
+
+const O = "https://clients.example.test";
+Deno.test("safeNext keeps same-origin paths", () => {
+  assertEquals(safeNext("/home?x=1", O), "/home?x=1");
+});
+Deno.test("safeNext rejects off-origin and sign-in targets", () => {
+  for (const bad of ["//evil.test", "/\\evil.test", "/\t/evil.test", "/\n/evil.test", "https://evil.test/x", "/", "/index.html", "", null, undefined]) {
+    assertEquals(safeNext(bad, O), "/home", String(bad));
+  }
+});
+
+Deno.test("sign-in request outcome: only a real send failure is reported as one", () => {
+  assertEquals(signinOutcome(null), "sent");
+  assertEquals(signinOutcome({ status: 429 }), "rate-limited");
+  assertEquals(signinOutcome({ status: 400 }), "sent"); // unknown address / sign-ups off: stay neutral
+  assertEquals(signinOutcome({ status: 422 }), "sent");
+  assertEquals(signinOutcome({ status: 500 }), "failed");
+  assertEquals(signinOutcome({ status: 503 }), "failed");
+  assertEquals(signinOutcome({ status: 0, name: "AuthRetryableFetchError" }), "failed");
+  assertEquals(signinOutcome({ message: "Failed to fetch" }), "failed"); // network error: no status
+});

@@ -1,0 +1,45 @@
+import { daysUntil } from "./moments.js";
+
+function compare(a, b) {
+  if (!!a.done_at !== !!b.done_at) return a.done_at ? 1 : -1;
+  if (a.due_date !== b.due_date) {
+    if (!a.due_date) return 1;
+    if (!b.due_date) return -1;
+    return a.due_date < b.due_date ? -1 : 1;
+  }
+  return (a.sort ?? 0) - (b.sort ?? 0);
+}
+
+// Mirrors the database rules (todo_set_done / todo_edit); the database is
+// still the one that enforces them.
+export function groupTodos(rows, myEmail) {
+  const me = String(myEmail || "").toLowerCase();
+  const decorate = (r) => ({
+    ...r,
+    canToggle: r.owner === "couple",
+    canEdit: r.owner === "couple" && r.created_by === me,
+  });
+  return {
+    couple: rows.filter((r) => r.owner === "couple").map(decorate).sort(compare),
+    chris: rows.filter((r) => r.owner === "chris").map(decorate).sort(compare),
+  };
+}
+
+export function openCount(groups) {
+  return groups.couple.filter((i) => !i.done_at).length;
+}
+
+const fmt = (dateStr) => {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+};
+
+export function dueLabel(dateStr, today = new Date()) {
+  if (!dateStr) return "";
+  const n = daysUntil(dateStr, today);
+  if (n < 0) return `Overdue (${fmt(dateStr)})`;
+  if (n === 0) return "Due today";
+  if (n === 1) return "Due tomorrow";
+  if (n <= 14) return `Due in ${n} days`;
+  return `Due ${fmt(dateStr)}`;
+}
