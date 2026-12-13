@@ -29,7 +29,7 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 | Function | Called from | Does |
 |---|---|---|
 | `load-selections` | client page, on load | Returns every row for a `client_key`, oldest first. Uses the service-role key; refuses (403) a key owned by a switched-on wedding. |
-| `save-selection` | client page, `saveCustomMomentDef` only | Writes a custom-moment definition row. Uses the service-role key. |
+| `save-selection` | client page, `saveCustomMomentDef` only | Writes a custom-moment definition row. Uses the service-role key, so it refuses anything but `custom-def-…` rows (`allowed.ts`). |
 | `spotify` | client page | Looks up track / playlist / album metadata for a Spotify URL. |
 | `notify-dj` | database trigger on `wedding_selections` | Emails the DJ when a client saves or changes a selection. |
 | `send-reply-email` | admin page | Emails the client via Resend when the admin replies to a note. |
@@ -62,14 +62,14 @@ pgTAP tests in `supabase/tests/database/`); `supabase/migrations-applied/` is th
 
 ### Supabase Storage
 
-- `client-audio` — public bucket for uploaded custom audio. New objects are named `<client_key>/<random UUID>.<original extension>` (one folder per wedding, so storage rules can scope uploads to a wedding); older uploads sit at the bucket root as `<UUID>.<ext>`. URLs are public but unguessable. The bucket itself enforces a 25 MB file size limit and an audio-only MIME allowlist. Uploads and deletes must go into a wedding folder: anon may write only to a real, switched-off wedding's folder; a switched-on wedding's folder takes members and the admin only. Listing the bucket is closed to anon.
+- `client-audio` — public bucket for uploaded custom audio. New objects are named `<client_key>/<random UUID>.<original extension>` (one folder per wedding, so storage rules can scope uploads to a wedding); older uploads sit at the bucket root as `<UUID>.<ext>`. A file's owner is worked out by `audio_object_client_key`: a switched-on folder wins, then a switched-on wedding with a row pointing at the file, else the folder name, else the row. That is why a renamed wedding keeps its old-folder files without moving them. URLs are public but unguessable. The bucket itself enforces a 25 MB file size limit and an audio-only MIME allowlist. Uploads and deletes must go into a wedding folder: anon may write only to a real, switched-off wedding's folder; a switched-on wedding's folder takes members and the admin only. Listing the bucket is closed to anon.
 - **Known exposure:** because the anon key is public and old links stay open until a wedding is switched on, anyone who knows a switched-off wedding's key can upload to its folder. Per-file limits are enforced but total volume is not. **Budget: 500 MB** (~20 max-size files; Chris's call, 2026-11-04), deliberately under the free-tier storage quota. Nothing enforces it, but `.github/workflows/storage-watch.yml` checks it daily (`scripts/storage-watch.js`, read-only). The run fails at 400 MB, so GitHub emails a warning, and the job summary lists any files no row points at. If uploads ever look wrong, list the bucket and cross-check every object against an `audio_url` in `wedding_selections` — anything unreferenced is junk.
 
 ### Special section_id Conventions
 
 - `{section}-notes` — Per-section notes (stored in `notes` column)
 - `additional-notes` — Client's general note from the bottom textarea
-- `admin-reply` — Admin's reply (shown on client page, triggers email)
+- `admin-reply` — Admin's reply (shown on client page, triggers email). Admin-only to write, like `dj-setup-link` (restrictive RLS policies `ws_admin_rows_*`); everyone may read both.
 - `custom-def-{id}` — Custom moment definitions (`song_title = '__custom_def__'`, label in `notes`)
 - `announcement` — Client announcement text
 - Null `spotify_url` **and** null `audio_url`, with no `__custom_def__` = tombstone (section was deleted/removed). `spotify_url` alone is no longer sufficient — see Gotchas.

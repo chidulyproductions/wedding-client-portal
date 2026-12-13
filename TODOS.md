@@ -128,8 +128,6 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 **Priority:** P2 (P1 where marked) | **Effort:** S each
 **Deferred because:** found by the phase 1 task and final reviews (2026-12-12); none breaks a current couple, and each is outside the task that found it.
 
-- **P1, before the first switched-on wedding is renamed or re-dated:** a rename moves `wedding_selections` to the new key but storage objects stay under `<oldkey>/`; anyone can then delete them and the members can't. Move the objects in the rename flow, or block renames while the portal is on.
-- Members (like anonymous visitors on legacy weddings) can write `admin-reply` and `dj-setup-link` rows, so a couple could fake "Chris's reply". Restrict those section ids to admins in phase 2.
 - `spotify-auth` / `spotify-callback` have no OAuth `state` check; anyone who completes Spotify consent overwrites the stored token.
 - The public sign-in page can trigger sign-in emails to a known client's address (rate-limited, but it spends Google Workspace SMTP quota). Consider Turnstile.
 - `signinOutcome` treats every 4xx except 429 as sent; 401/403 should say the link wasn't sent.
@@ -151,3 +149,21 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 - Submitting an unknown email on `/` logs a 422 in the browser console (Supabase refuses the OTP because sign-ups are off). The page correctly shows the neutral "If that email is on a wedding…" message, so this is console noise only.
 - After a sign-in link lands, the address bar shows `/home#` (empty hash left behind). Clear it with `history.replaceState` once the session is set.
 
+## Run the pgTAP Suite Once the Local Stack Is Back
+**Priority:** P2 | **Effort:** S (human: ~20 min incl. ~12 GB download / CC: ~5 min)
+**Deferred because:** the local Supabase stack was deleted 2026-12-12 to free disk; Chris chose live checks over re-downloading it.
+
+`supabase/tests/database/080_rename_audio_admin_rows.test.sql` (rename keeps audio with its wedding; admin-only `admin-reply` / `dj-setup-link` rows) was written but has never run. The same behaviour was verified on production by hand when it shipped. Next time `colima start && supabase start` is run, run `bash scripts/test.sh` and fix the test file if it disagrees with the live result.
+
+
+## Make the Admin Rename One Transaction
+**Priority:** P2 | **Effort:** S (human: ~1 h / CC: ~15 min)
+**Deferred because:** found by /review on fix/rename-audio-and-admin-only-rows (2026-12-12); it predates that branch.
+
+`admin.html` `saveEditName` / `saveEditDate` move the `wedding_selections` rows to the new key, then update `clients`, as two separate requests. Between them, or if the second fails, a switched-on wedding's rows sit under a key no switched-on wedding owns, so they are open to the anon key (the key is guessable: names plus date). Fix: a security-definer RPC `admin_rename_client(id, name, date)` that checks `is_admin()` and does both updates in one transaction; call it from both handlers.
+
+## save-selection Reports Success Even When the Write Fails
+**Priority:** P3 | **Effort:** XS
+**Deferred because:** pre-existing; not reachable today (each custom moment gets a new id).
+
+`supabase/functions/save-selection/index.ts` ignores the upsert's response and always returns `{ success: true }`, and posts without `?on_conflict=client_key,section_id`, so re-saving an existing id would 409 silently. Add the query string and return 500 when `!res.ok`.
