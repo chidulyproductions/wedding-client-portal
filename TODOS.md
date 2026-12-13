@@ -125,3 +125,21 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 **Deferred because:** found 2026-12-11 by the adversarial review of PR #38; pre-existing, not part of that change.
 
 `audioPathFromUrl` in `spotify-selections.html` calls `decodeURIComponent` without a try/catch. A malformed `%` in a stored `audio_url` throws inside `deleteAudioObject`, which skips the "Save failed" message or the cleanup after it. `scripts/storage-watch.js` already guards the same call; do the same here.
+
+## Client Portal Phase 1: Deferred Review Items
+**Priority:** P2 (P1 where marked) | **Effort:** S each
+**Deferred because:** found by the phase 1 task and final reviews (2026-12-12); none breaks a current couple, and each is outside the task that found it.
+
+- **P1, before the first switched-on wedding is renamed or re-dated:** a rename moves `wedding_selections` to the new key but storage objects stay under `<oldkey>/`; anyone can then delete them and the members can't. Move the objects in the rename flow, or block renames while the portal is on.
+- Members (like anonymous visitors on legacy weddings) can write `admin-reply` and `dj-setup-link` rows, so a couple could fake "Chris's reply". Restrict those section ids to admins in phase 2.
+- `spotify-auth` / `spotify-callback` have no OAuth `state` check; anyone who completes Spotify consent overwrites the stored token.
+- The public sign-in page can trigger sign-in emails to a known client's address (rate-limited, but it spends Google Workspace SMTP quota). Consider Turnstile.
+- `signinOutcome` treats every 4xx except 429 as sent; 401/403 should say the link wasn't sent.
+- `scripts/storage-watch.js` reads as anon: once a wedding is switched on it can't see that wedding's rows or folder, so it under-reports and has a stale header comment. Run it with a service key from the workflow secret, or count via an RPC.
+- `wedding_status` combines `locked` across rows sharing a `client_key`, archived ones included (`client_key` is not unique; production had 0 duplicates on 2026-12-12). Make `client_key` unique or filter `locked` to active rows.
+- SRI guard in `scripts/test.sh` would miss an extra unpinned `supabase-js@2/...` tag on a page that also has a pinned one.
+- Edge Functions: `isAdminToken` can throw outside a try (bare 500); `/api/send-link` treats any 422 as "exists", echoes upstream 502 text to the admin, and a fetch throw gives a bare 500.
+- Brochure sign-in: OTP throw leaves the button disabled; a CDN/SRI failure is silent; top-level `getSession` unguarded; the lock overlay is skipped if the dynamic import fails, and the lock is enforced only in the page (no RLS check on `locked`).
+- To-dos page: edits aren't trimmed and can't change the due date; stale toggle/error state; overdue styling keyed on label text; countdown untested. Admin panel: `sendInvite` ignores the `invited_at` update error; panel shows empty lists on a query failure; `showModal()` on an open dialog (older Safari?).
+- Database: seeded due dates are static; no seeding when a client is inserted with `portal_on = true`; `audio_object_client_key` and `member_display_name` grants; `limit 1` without order in `audio_object_client_key`; `is_admin()` not wrapped in `(select …)` in policies; pgTAP gaps (060 has no UPDATE path).
+- Retire the Supabase `load-selections` / `save-selection` Edge Functions once no wedding uses the legacy path.
