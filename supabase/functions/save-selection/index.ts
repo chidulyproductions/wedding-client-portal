@@ -1,6 +1,7 @@
 import { isPortalOnKey } from '../_shared/portal_guard.ts';
 import { serviceEnv } from '../_shared/admin.ts';
 import { isAllowedWrite } from './allowed.ts';
+import { writeCustomDef } from './write.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,35 +34,21 @@ Deno.serve(async (req) => {
       });
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-
-    // Save custom moment definition (label stored in notes, no spotify_url)
-    await fetch(`${supabaseUrl}/rest/v1/wedding_selections`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
-        'Prefer': 'resolution=merge-duplicates'
-      },
-      body: JSON.stringify({
-        client_key: clientKey,
-        section_id: sectionId,
-        spotify_url: null,
-        song_title: '__custom_def__',
-        artist: null,
-        notes: notes || null,
-        updated_at: new Date().toISOString()
-      })
-    });
+    // Label stored in notes, no spotify_url. Throws on a failed write,
+    // which the catch below turns into a 500.
+    await writeCustomDef(
+      { url: Deno.env.get('SUPABASE_URL')!, key: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')! },
+      clientKey, sectionId, notes,
+    );
 
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 
   } catch (err) {
-    return new Response(JSON.stringify({ error: err.message }), {
+    // Details go to the function log, not to the public caller.
+    console.error('save-selection failed:', err);
+    return new Response(JSON.stringify({ error: 'Save failed' }), {
       status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
   }

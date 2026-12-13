@@ -3768,7 +3768,7 @@
           if (error) console.log('Custom moment save error:', error);
           return;
         }
-        await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/save-selection', {
+        const res = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/save-selection', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -3786,6 +3786,7 @@
             enteredBy: 'client'
           })
         });
+        if (!res.ok) console.log('Custom moment save error:', res.status, await res.text());
       } catch(e) { console.log('Save custom def error:', e); }
     }
 
