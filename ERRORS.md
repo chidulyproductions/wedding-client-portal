@@ -53,3 +53,8 @@ Same audit found Martin Garrix "Wherever You Are" and John Summit "Where You Are
 **What didn't work:** `supabase db dump --linked` failed with "Network is unreachable": pg_dump runs in a Docker container, and Colima's VM has no IPv6, so it can't reach the direct DB host. Two runs then failed with "password authentication failed for user postgres" because the database password (separate from the Supabase account login and the admin page login) wasn't known.
 **What worked:** reset the database password in the dashboard (Project Settings → Database), then run `_backups/run-dumps.sh`, which reads the password hidden in the terminal and dumps through the IPv4 session pooler (`aws-1-us-east-2.pooler.supabase.com:5432`, user `postgres.<project-ref>`).
 **Note for next time:** three different passwords exist: Supabase account, admin page (a Supabase Auth user), database. Only direct DB tools need the database one. Also, under Colima start the local stack with `supabase start -x vector`.
+
+## pgTAP: deleting from storage.objects in a test
+**What didn't work:** a plain `delete from storage.objects` in `100_batch_fixes.test.sql` aborted the whole file with "Direct deletion from storage tables is not allowed" (trigger `storage.protect_delete`), so RLS was never reached.
+**What worked:** `select set_config('storage.allow_delete_query', 'true', true);` before the delete, which is what the Storage API itself does. RLS then applies as in production.
+**Note for next time:** under Colima, start the stack with `supabase start -x vector` (the vector container can't mount Colima's docker.sock).

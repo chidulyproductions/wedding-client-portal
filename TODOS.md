@@ -84,14 +84,8 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 - The public sign-in page can trigger sign-in emails to a known client's address (rate-limited, but it spends Google Workspace SMTP quota). Consider Turnstile. **Chris's call.**
 - SRI guard in `scripts/test.sh` would miss an extra unpinned `supabase-js@2/...` tag on a page that also has a pinned one.
 - To-dos page: an edit can't change the due date (feature).
-- Database: seeded due dates are static; no seeding when a client is inserted with `portal_on = true`; `member_display_name` grants; `is_admin()` not wrapped in `(select …)` in policies (performance only); pgTAP gaps (060 has no UPDATE path); `client_key` is not unique.
+- Database: seeded due dates are static; no seeding when a client is inserted with `portal_on = true`; `member_display_name` grants; `is_admin()` not wrapped in `(select …)` in policies (performance only); pgTAP gaps (060 has no UPDATE path; all 11 files passed 2026-12-13); `client_key` is not unique.
 - Retire the Supabase `load-selections` / `save-selection` Edge Functions once no wedding uses the legacy path.
-
-## Run the pgTAP Suite Once the Local Stack Is Back
-**Priority:** P2 | **Effort:** S (human: ~20 min incl. ~12 GB download / CC: ~5 min)
-**Deferred because:** the local Supabase stack was deleted 2026-12-12 to free disk; Chris chose live checks over re-downloading it.
-
-`supabase/tests/database/080_rename_audio_admin_rows.test.sql` (rename keeps audio with its wedding; admin-only `admin-reply` / `dj-setup-link` rows) `090_admin_rename_client.test.sql` (one-transaction rename) and `100_batch_fixes.test.sql` (lock enforced in the database, rename keeps entered_by, storage totals) were written but have never run. The same behaviour was verified on production by hand when each shipped. Next time `colima start && supabase start` is run, run `bash scripts/test.sh` and fix the test file if it disagrees with the live result.
 
 ## Rename Follow-ups (from the atomic-rename review, 2026-12-13)
 **Priority:** P3 | **Effort:** S each

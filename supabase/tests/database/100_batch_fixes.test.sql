@@ -69,6 +69,9 @@ set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 select throws_ok($$ insert into storage.objects (bucket_id, name) values ('client-audio', 'lo---ck-2027-06-05/new.mp3') $$,
   '42501', null, 'anon cannot upload to a locked wedding''s folder');
+-- The Storage API sets this before its own deletes; without it a trigger
+-- refuses every direct delete and RLS is never reached.
+select set_config('storage.allow_delete_query', 'true', true);
 delete from storage.objects where bucket_id = 'client-audio' and name = 'lo---ck-2027-06-05/kept.mp3';
 reset role;
 select is((select count(*)::int from storage.objects where name = 'lo---ck-2027-06-05/kept.mp3'), 1,
