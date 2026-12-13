@@ -9,7 +9,7 @@ Logged failures + fixes. Check here before diagnosing a similar symptom.
 - `nslookup lfnlftxqdelcrmbceiob.supabase.co` → NXDOMAIN  ⇒ project is paused/unreachable.
 - After restore: subdomain resolves (Cloudflare IPs) and `curl .../auth/v1/health` → HTTP 401 (alive).
 **What worked:** Chris logs into https://supabase.com/dashboard → Wedding Music Site project → **Restore**. Back within minutes. (Claude cannot do this — account login.)
-**Note for next time:** A keep-alive GitHub Action now pings the REST API every 3 days (`.github/workflows/keepalive.yml`, merged in #23), so this should not recur. If it does, check the Actions tab first — a failing keep-alive run is the early warning. If the project is *not listed* in the dashboard (vs. just paused), STOP — that's deletion/data-recovery, not a simple restore.
+**Note for next time:** A keep-alive GitHub Action pings the database (`.github/workflows/keepalive.yml`, #23). Every 3 days was NOT enough: the project paused again Sep 7 - Oct 5 and Oct 19 - Dec 11, 2026, while the scheduled runs failed silently in the Actions tab. Supabase counts "a few user requests to the database each day", so since 2026-12-13 it runs every 4 hours. Pro is the only guarantee. If it does, check the Actions tab first — a failing keep-alive run is the early warning. If the project is *not listed* in the dashboard (vs. just paused), STOP — that's deletion/data-recovery, not a simple restore.
 
 ## Wedding crate build drops tracks silently
 **What didn't work:**

@@ -1,14 +1,15 @@
 name: Supabase Keep-Alive
 
-# Free-tier Supabase projects auto-pause after ~7 days of inactivity, which
-# breaks admin/client login with "Failed to fetch" (see ERRORS.md). This pings
-# the REST API every 3 days so the inactivity clock never reaches the pause
-# threshold. Uses the PUBLIC anon key (same one shipped in the frontend JS),
+# Free-tier Supabase projects auto-pause after ~7 days of LOW activity, which
+# breaks admin/client login with "Failed to fetch" (see ERRORS.md). Supabase
+# wants "a few user requests to the database each day"; a ping every 3 days
+# was not enough (paused Sep 7 - Oct 5 and Oct 19 - Dec 11, 2026, with the old
+# schedule passing in between). This runs a real query every 4 hours. Uses the PUBLIC anon key (same one shipped in the frontend JS),
 # stored as a repo secret for tidiness — it is not a privileged credential.
 
 on:
   schedule:
-    - cron: "0 9 */3 * *"   # every 3 days at 09:00 UTC — well under the ~7-day pause window
+    - cron: "17 */4 * * *"  # every 4 hours (off the hour: GitHub drops more runs at :00)
   workflow_dispatch:         # allow manual runs from the Actions tab
 
 jobs:

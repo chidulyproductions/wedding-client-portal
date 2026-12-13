@@ -21,7 +21,7 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 - `_headers`, `_redirects` — Cloudflare Pages headers (noindex, no framing) and the `/music` route.
 - `supabase/functions/` — every Edge Function, one folder each (table below).
 - `supabase/migrations/` — schema, plus the trigger that calls `notify-dj`.
-- `.github/workflows/keepalive.yml` — pings the Supabase REST API every 3 days so the free-tier project is not paused (see `ERRORS.md`).
+- `.github/workflows/keepalive.yml` — runs a real database query every 4 hours so the free-tier project is not paused (every 3 days was not enough; see `ERRORS.md`). Only Supabase Pro guarantees no pause.
 - `legacy-redirect/` — the only thing GitHub Pages serves now: forwarding pages for old links.
 
 ### Edge Functions (all deployed on Supabase)
