@@ -1,5 +1,6 @@
 import "@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { verifyState } from "../_shared/oauth_state.ts";
 
 const SPOTIFY_CLIENT_ID = Deno.env.get("SPOTIFY_CLIENT_ID")!;
 const SPOTIFY_CLIENT_SECRET = Deno.env.get("SPOTIFY_CLIENT_SECRET")!;
@@ -15,7 +16,12 @@ Deno.serve(async (req) => {
   const error = url.searchParams.get("error");
 
   if (error || !code) {
-    return Response.redirect(`${ADMIN_URL}?spotify_error=${error ?? "no_code"}`, 302);
+    return Response.redirect(`${ADMIN_URL}?spotify_error=${encodeURIComponent(error ?? "no_code")}`, 302);
+  }
+  // Only a consent the admin started (spotify-auth signed its state) may
+  // replace the stored token.
+  if (!(await verifyState(SUPABASE_SERVICE_ROLE_KEY, url.searchParams.get("state")))) {
+    return Response.redirect(`${ADMIN_URL}?spotify_error=bad_state`, 302);
   }
 
   const tokenRes = await fetch("https://accounts.spotify.com/api/token", {

@@ -34,21 +34,33 @@ async function sendInvite(member) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || "Send failed (" + res.status + ")");
   }
-  await sb.from("client_members").update({ invited_at: new Date().toISOString() }).eq("id", member.id);
+  const { error } = await sb.from("client_members").update({ invited_at: new Date().toISOString() }).eq("id", member.id);
+  // The email has gone; only the record of it failed. Say exactly that, so a
+  // second click isn't taken as the first invite.
+  if (error) throw new Error(`Link sent to ${member.email}, but the "invited" date didn't save: ${error.message}`);
+}
+
+// Refreshing a panel calls showModal again; on an already-open dialog that
+// throws in some browsers (older Safari), so open it only once.
+function openDialog(d) {
+  if (!d.open) d.showModal();
 }
 
 window.openPortalPanel = async function openPortalPanel(clientId) {
   const d = dlg();
   d.replaceChildren(el("p", { textContent: "Loading…" }));
-  d.showModal();
+  openDialog(d);
 
-  const [{ data: client, error: cErr }, { data: members }, { data: todos }] = await Promise.all([
+  const [{ data: client, error: cErr }, { data: members, error: mErr }, { data: todos, error: tErr }] = await Promise.all([
     sb.from("clients").select("*").eq("id", clientId).single(),
     sb.from("client_members").select("*").eq("client_id", clientId).is("removed_at", null).order("created_at"),
     sb.from("todos").select("*").eq("client_id", clientId).order("sort"),
   ]);
   if (cErr) { d.replaceChildren(note("Couldn't load: " + cErr.message, true)); return; }
   const status = el("div");
+  // An empty list must mean "none", never "the query failed".
+  const loadErrors = [mErr && "people: " + mErr.message, tErr && "to-dos: " + tErr.message].filter(Boolean);
+  if (loadErrors.length) status.append(note("Couldn't load " + loadErrors.join("; ") + ". Close and reopen to retry.", true));
   const refresh = () => window.openPortalPanel(clientId);
 
   // Header + switch
@@ -146,7 +158,7 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
 window.openTemplatePanel = async function openTemplatePanel() {
   const d = dlg();
   d.replaceChildren(el("p", { textContent: "Loading…" }));
-  d.showModal();
+  openDialog(d);
   const { data: rows, error } = await sb.from("todo_template").select("*").order("sort");
   if (error) { d.replaceChildren(note(error.message, true)); return; }
   const status = el("div");
@@ -155,7 +167,7 @@ window.openTemplatePanel = async function openTemplatePanel() {
   const list = rows.map((r) => {
     const body = el("input", { type: "text", value: r.body, style: "width:55%" });
     const days = el("input", { type: "number", min: "0", value: r.days_before ?? "", style: "width:70px", title: "days before the wedding" });
-    return el("div", {},
+    return el("div", { className: "todo-row" },
       el("span", { textContent: `[${r.owner === "chris" ? "Chris" : "Couple"}${r.private ? ", private" : ""}] ` }), body, days,
       el("button", { className: "action-btn", textContent: "Save", on: { click: async () => {
         const { error } = await sb.from("todo_template").update({

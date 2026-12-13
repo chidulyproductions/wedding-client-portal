@@ -1,4 +1,4 @@
-import { isPortalOnKey } from '../_shared/portal_guard.ts';
+import { isLockedKey, isPortalOnKey } from '../_shared/portal_guard.ts';
 import { serviceEnv } from '../_shared/admin.ts';
 import { isAllowedWrite } from './allowed.ts';
 import { writeCustomDef } from './write.ts';
@@ -30,6 +30,12 @@ Deno.serve(async (req) => {
 
     if (await isPortalOnKey(clientKey, serviceEnv())) {
       return new Response(JSON.stringify({ error: 'portal_on' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (await isLockedKey(clientKey, serviceEnv())) {
+      return new Response(JSON.stringify({ error: 'locked' }), {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }

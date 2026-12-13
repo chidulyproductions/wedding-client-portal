@@ -35,13 +35,15 @@
 </main>
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { groupTodos, dueLabel } from "/assets/portal/todos-logic.js";
+  import { groupTodos, dueLabel, isOverdue } from "/assets/portal/todos-logic.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings } = await requireWedding();
   if (weddings.length > 1) document.getElementById("back").href = `/home?w=${wedding.client_id}`;
   const msg = document.getElementById("msg");
   const fail = (text) => { msg.className = "msg error"; msg.textContent = text; };
+  // A later success clears an earlier failure, so a stale error never lingers.
+  const ok = () => { msg.className = "msg"; msg.textContent = ""; };
 
   async function load() {
     const { data, error } = await sb.from("todos").select("*").eq("client_id", wedding.client_id);
@@ -58,14 +60,14 @@
     box.addEventListener("change", async () => {
       box.disabled = true;
       const { error } = await sb.rpc("todo_set_done", { p_id: t.id, p_done: box.checked });
-      if (error) fail("That didn't save. Try again.");
+      if (error) fail("That didn't save. Try again."); else ok();
       await load();
     });
     const body = document.createElement("div"); body.className = "body";
     const text = document.createElement("div"); text.className = "text"; text.textContent = t.body;
     const meta = document.createElement("div"); meta.className = "meta";
     const due = t.done_at ? "" : dueLabel(t.due_date);
-    if (due.startsWith("Overdue")) meta.classList.add("overdue");
+    if (!t.done_at && isOverdue(t.due_date)) meta.classList.add("overdue");
     const done = t.done_at
       ? `Done${t.done_by ? " by " + t.done_by : ""}, ${new Date(t.done_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
       : "";
@@ -77,15 +79,15 @@
       edit.addEventListener("click", async () => {
         const next = prompt("Edit to-do", t.body);
         if (next === null || !next.trim()) return;
-        const { error } = await sb.rpc("todo_edit", { p_id: t.id, p_body: next, p_due: t.due_date });
-        if (error) fail("That didn't save. Try again.");
+        const { error } = await sb.rpc("todo_edit", { p_id: t.id, p_body: next.trim(), p_due: t.due_date });
+        if (error) fail("That didn't save. Try again."); else ok();
         await load();
       });
       const del = document.createElement("button"); del.className = "btn-quiet"; del.textContent = "Delete";
       del.addEventListener("click", async () => {
         if (!confirm("Delete this to-do?")) return;
         const { error } = await sb.rpc("todo_delete", { p_id: t.id });
-        if (error) fail("That didn't delete. Try again.");
+        if (error) fail("That didn't delete. Try again."); else ok();
         await load();
       });
       row.append(edit, del);
@@ -112,7 +114,7 @@
     const { error } = await sb.rpc("todo_add", { p_client_id: wedding.client_id, p_body: body, p_due: due });
     if (error) return fail("That didn't save. Try again.");
     document.getElementById("new-body").value = ""; document.getElementById("new-due").value = "";
-    msg.textContent = ""; await load();
+    ok(); await load();
   });
 
   await load();

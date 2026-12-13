@@ -556,6 +556,25 @@
     .modal-msg.success { color: var(--green); }
     .modal-msg.error { color: var(--blush); }
 
+    /* ── PORTAL / TEMPLATE PANEL (<dialog>) ──
+       The page-wide margin:0 reset removes a dialog's automatic centring,
+       so it is put back here along with spacing for the panel's contents. */
+    #portal-dialog { margin: auto; max-height: 86vh; overflow: auto; font-family: var(--font-body); }
+    #portal-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+    #portal-dialog h2 { font-family: var(--font-display); font-size: 1.3rem; margin-bottom: 12px; }
+    #portal-dialog h3 { font-size: 0.75rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--accent); margin: 22px 0 10px; }
+    #portal-dialog input[type="text"], #portal-dialog input[type="email"], #portal-dialog input[type="date"],
+    #portal-dialog input[type="number"], #portal-dialog select {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 8px 12px;
+      color: var(--text); font-family: var(--font-body); font-size: 0.85rem; outline: none; margin: 0 6px 6px 0;
+    }
+    #portal-dialog input:focus, #portal-dialog select:focus { border-color: var(--accent); }
+    #portal-dialog .member-row, #portal-dialog .todo-row {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border);
+    }
+    #portal-dialog .action-btn { margin: 0 6px 6px 0; }
+    #portal-dialog label { font-size: 0.85rem; margin-right: 6px; }
+
     /* ── INLINE EDIT FORMS ── */
     .edit-inline-form {
       display: none;
@@ -1335,8 +1354,21 @@
     }
 
     // ── SPOTIFY ──
-    function connectSpotify() {
-      window.location.href = 'https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/spotify-auth';
+    // spotify-auth is admin-only: it returns the consent URL with a signed
+    // state that spotify-callback checks before storing the token.
+    async function connectSpotify() {
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        const res = await fetch('https://lfnlftxqdelcrmbceiob.supabase.co/functions/v1/spotify-auth', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + (session?.access_token || '') },
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.url) throw new Error(body.error || ('HTTP ' + res.status));
+        window.location.href = body.url;
+      } catch (e) {
+        alert('Could not start the Spotify connection: ' + e.message);
+      }
     }
 
     function updateSpotifyBtn() {

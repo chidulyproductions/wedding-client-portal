@@ -18,3 +18,22 @@ export async function isPortalOnKey(
   const rows = await res.json();
   return !Array.isArray(rows) || rows.length > 0;
 }
+
+// The service key also ignores the lock (ws_locked_* policies), so the legacy
+// save refuses a locked wedding itself. Same rule as the database:
+// key_is_locked. A failed lookup counts as locked.
+export async function isLockedKey(
+  clientKey: string,
+  env: ServiceEnv,
+  fetchImpl: typeof fetch = fetch,
+): Promise<boolean> {
+  const res = await fetchImpl(`${env.url}/rest/v1/rpc/key_is_locked`, {
+    method: "POST",
+    headers: {
+      apikey: env.serviceKey, Authorization: `Bearer ${env.serviceKey}`, "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_client_key: clientKey }),
+  });
+  if (!res.ok) return true;
+  return (await res.json()) !== false;
+}

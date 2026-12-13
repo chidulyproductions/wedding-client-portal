@@ -103,3 +103,52 @@ Deno.test("400 for a bad redirect", async () => {
   const res = await handleSendLink(req({ email: "a@b.co", redirectPath: "https://evil.example" }), env, f);
   assertEquals(res.status, 400);
 });
+
+Deno.test("a 422 that isn't 'already exists' is a failure, not a send", async () => {
+  const { f, calls } = router([
+    ...adminOk,
+    ["https://x.supabase.co/auth/v1/admin/users", () => Response.json({ code: 422, error_code: "validation_failed", msg: "bad email" }, { status: 422 })],
+    ["https://x.supabase.co/auth/v1/otp", () => Response.json({})],
+  ]);
+  const res = await handleSendLink(req({ email: "a@b.co", redirectPath: "/home" }), env, f);
+  assertEquals(res.status, 502);
+  assertEquals(calls.some((c) => c.url.includes("/auth/v1/otp")), false);
+});
+
+Deno.test("an older 'already registered' message still counts as existing", async () => {
+  const { f } = router([
+    ...adminOk,
+    ["https://x.supabase.co/auth/v1/admin/users", () => Response.json({ msg: "A user with this email address has already been registered" }, { status: 422 })],
+    ["https://x.supabase.co/auth/v1/otp", () => Response.json({})],
+  ]);
+  const res = await handleSendLink(req({ email: "a@b.co", redirectPath: "/home" }), env, f);
+  assertEquals(res.status, 200);
+});
+
+Deno.test("an upstream send failure doesn't echo Supabase's text", async () => {
+  const { f } = router([
+    ...adminOk,
+    ["https://x.supabase.co/auth/v1/admin/users", () => Response.json({ id: "x" })],
+    ["https://x.supabase.co/auth/v1/otp", () => new Response("smtp: 535 auth failed for user secret@x", { status: 500 })],
+  ]);
+  const res = await handleSendLink(req({ email: "a@b.co", redirectPath: "/home" }), env, f);
+  assertEquals(res.status, 502);
+  const body = await res.json();
+  assertEquals(body.error.includes("535"), false);
+});
+
+Deno.test("a network failure is a 502 with a message, not a bare 500", async () => {
+  const f = (input) => String(input).includes("/auth/v1/user")
+    ? Promise.resolve(Response.json({ id: "u1" }))
+    : String(input).includes("/rest/v1/admins")
+      ? Promise.resolve(Response.json([{ user_id: "u1" }]))
+      : Promise.reject(new Error("network down"));
+  const res = await handleSendLink(req({ email: "a@b.co", redirectPath: "/home" }), env, f);
+  assertEquals(res.status, 502);
+});
+
+Deno.test("an admin lookup that throws is a 403, not a bare 500", async () => {
+  const f = () => Promise.reject(new Error("network down"));
+  const res = await handleSendLink(req({ email: "a@b.co", redirectPath: "/home" }), env, f);
+  assertEquals(res.status, 403);
+});

@@ -9,9 +9,12 @@
  * Exit code: 0 under the warning line, 1 at or over it. A failed scheduled run
  * is what makes GitHub send the notification email.
  *
- * Read-only. Uses the public anon key, the same one in the pages: the bucket's
- * "client-audio anon read" policy allows listing, and RLS is off on
- * wedding_selections. It never uploads, deletes or writes anything.
+ * Read-only. Uses the public anon key, the same one in the pages. The totals
+ * (what the budget check uses) come from the client_audio_usage() database
+ * function, which counts every file. The public key can't list switched-on
+ * weddings' folders or read their rows, so the list of unreferenced file
+ * names below covers only what it can see. It never uploads, deletes or
+ * writes anything.
  *
  *   SUPABASE_ANON_KEY=... node scripts/storage-watch.js
  */
@@ -62,10 +65,10 @@ function report(summary) {
   const pct = Math.round(100 * summary.totalBytes / BUDGET_BYTES);
   const lines = [
     `client-audio: ${formatMB(summary.totalBytes)} of ${formatMB(BUDGET_BYTES)} budget (${pct}%), ${summary.count} file(s).`,
-    `Not referenced by any wedding_selections row: ${summary.unreferenced.length} file(s), ${formatMB(summary.unreferencedBytes)}.`,
+    `Not referenced by any wedding_selections row: ${summary.unreferencedCount ?? summary.unreferenced.length} file(s), ${formatMB(summary.unreferencedBytes)}.`,
   ];
   if (summary.unreferenced.length) {
-    lines.push('Unreferenced files (likely junk, or orphans from a failed save; check before deleting):');
+    lines.push('Unreferenced files visible to the public key (likely junk, or orphans from a failed save; check before deleting):');
     for (const o of summary.unreferenced.slice(0, 50)) lines.push(`  - ${o.name} (${formatMB(Number(o.size) || 0)})`);
     if (summary.unreferenced.length > 50) lines.push(`  …and ${summary.unreferenced.length - 50} more`);
   }
@@ -116,11 +119,32 @@ async function referencedObjectNames(key) {
   return names;
 }
 
+// Exact totals across the whole bucket (counts and sizes, no names).
+async function usageTotals(key) {
+  const rows = await api('/rest/v1/rpc/client_audio_usage', key, { method: 'POST', body: '{}' });
+  const r = Array.isArray(rows) ? rows[0] : rows;
+  return {
+    count: Number(r.object_count), totalBytes: Number(r.total_bytes),
+    unreferencedCount: Number(r.unreferenced_count), unreferencedBytes: Number(r.unreferenced_bytes),
+  };
+}
+
+// The visible-file summary with its totals replaced by the exact ones.
+function withTotals(visible, totals) {
+  return {
+    ...visible,
+    count: totals.count,
+    totalBytes: totals.totalBytes,
+    unreferencedBytes: totals.unreferencedBytes,
+    unreferencedCount: totals.unreferencedCount,
+  };
+}
+
 async function main() {
   const key = process.env.SUPABASE_ANON_KEY;
   if (!key) { console.error('SUPABASE_ANON_KEY is not set.'); process.exit(2); }
-  const [objects, refs] = await Promise.all([listObjects(key), referencedObjectNames(key)]);
-  const summary = summarize(objects, refs);
+  const [objects, refs, totals] = await Promise.all([listObjects(key), referencedObjectNames(key), usageTotals(key)]);
+  const summary = withTotals(summarize(objects, refs), totals);
   const text = report(summary);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) {
@@ -137,4 +161,4 @@ if (require.main === module) {
   main().catch(err => { console.error(err.message || err); process.exit(2); });
 }
 
-module.exports = { summarize, level, objectNameFromUrl, report, formatMB, BUDGET_BYTES, WARN_BYTES, MB };
+module.exports = { withTotals, summarize, level, objectNameFromUrl, report, formatMB, BUDGET_BYTES, WARN_BYTES, MB };

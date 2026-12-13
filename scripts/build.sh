@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist
-cp index.html home.html todos.html admin.html spotify-selections.html dist/
+cp index.html home.html todos.html admin.html spotify-selections.html 404.html dist/
 cp chi-duly-logo.svg logo2.png portal-helpers.js dist/
 cp _headers _redirects dist/
 cp -r assets dist/

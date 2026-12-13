@@ -10,12 +10,22 @@ export function linkErrorFromHash(hash) {
 
 // What to tell someone who asked for a sign-in link. 400/422 (unknown address,
 // sign-ups off) stay neutral so the page never reveals who is a client; a rate
-// limit and a real send failure (5xx, or no HTTP status at all = network) do not.
+// limit and a real send failure (401/403, 5xx, or no HTTP status at all =
+// network) do not.
 export function signinOutcome(error) {
   if (!error) return "sent";
   if (error.status === 429) return "rate-limited";
-  if (!error.status || error.status >= 500) return "failed";
+  if (!error.status || error.status >= 500 || error.status === 401 || error.status === 403) return "failed";
   return "sent";
+}
+
+// Supabase reads the tokens out of a sign-in link's hash and leaves a bare
+// "#" behind (/home#). Returns the address without it, or null if there is
+// nothing to tidy.
+export function urlWithoutEmptyHash(href) {
+  const u = new URL(href);
+  if (!href.endsWith("#") || u.hash) return null;
+  return u.pathname + u.search;
 }
 
 export function pickWedding(weddings, requestedId) {
@@ -43,6 +53,9 @@ export function safeNext(next, origin) {
 let client = null;
 export function getClient() {
   if (!client) {
+    // The Supabase script comes from a CDN with an integrity pin. If it was
+    // blocked or failed the check, say so rather than throwing silently.
+    if (!window.supabase) throw new Error("supabase-js did not load");
     // Implicit flow on purpose: a link requested on a laptop must still work
     // when opened on a phone. PKCE would tie it to the requesting browser.
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -89,13 +102,23 @@ export async function requireWedding() {
   const linkError = linkErrorFromHash(location.hash);
   if (linkError) { location.replace(`/?link=${linkError}`); return never(); }
 
-  const sb = getClient();
-  const { data: { session } } = await sb.auth.getSession();
+  let sb, session;
+  try {
+    sb = getClient();
+    ({ data: { session } } = await sb.auth.getSession());
+  } catch (e) {
+    console.log("Session error:", e);
+    renderMessage("Something went wrong", "This page didn't load properly. Refresh to try again.");
+    return never();
+  }
   if (!session) {
     const back = location.pathname + location.search;
     location.replace(`/?next=${encodeURIComponent(back)}`);
     return never();
   }
+
+  const tidy = urlWithoutEmptyHash(location.href);
+  if (tidy) history.replaceState(null, "", tidy);
 
   const { data: weddings, error } = await sb.rpc("my_weddings");
   if (error) {

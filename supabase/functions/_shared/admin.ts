@@ -13,6 +13,17 @@ export async function isAdminToken(
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
   if (!token) return false;
+  // Any failure in the lookup (network, bad JSON) means "not an admin", never
+  // an uncaught throw that surfaces as a bare 500.
+  try {
+    return await lookupAdmin(token, env, fetchImpl);
+  } catch (e) {
+    console.error("isAdminToken lookup failed:", e);
+    return false;
+  }
+}
+
+async function lookupAdmin(token: string, env: ServiceEnv, fetchImpl: typeof fetch): Promise<boolean> {
   const userRes = await fetchImpl(`${env.url}/auth/v1/user`, {
     headers: { apikey: env.serviceKey, Authorization: `Bearer ${token}` },
   });

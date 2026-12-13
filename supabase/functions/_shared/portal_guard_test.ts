@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { isPortalOnKey } from "./portal_guard.ts";
+import { isLockedKey, isPortalOnKey } from "./portal_guard.ts";
 
 const env = { url: "https://x.supabase.co", serviceKey: "svc" };
 
@@ -32,4 +32,23 @@ Deno.test("archived portal-on wedding still counts as on (no deleted_at filter)"
   }) as typeof fetch;
   assertEquals(await isPortalOnKey("k", env, f), true);
   assertEquals(seen.includes("deleted_at"), false);
+});
+
+Deno.test("a locked wedding is detected through key_is_locked", async () => {
+  let seen = "";
+  let body = "";
+  const f = ((input: RequestInfo | URL, init?: RequestInit) => {
+    seen = String(input); body = String(init?.body);
+    return Promise.resolve(Response.json(true));
+  }) as typeof fetch;
+  assertEquals(await isLockedKey("lo---ck-2027-06-05", env, f), true);
+  assertEquals(seen, "https://x.supabase.co/rest/v1/rpc/key_is_locked");
+  assertEquals(JSON.parse(body), { p_client_key: "lo---ck-2027-06-05" });
+});
+
+Deno.test("an open wedding is not locked; a failed lookup counts as locked", async () => {
+  const open = (() => Promise.resolve(Response.json(false))) as typeof fetch;
+  assertEquals(await isLockedKey("k", env, open), false);
+  const fail = (() => Promise.resolve(new Response("x", { status: 500 }))) as typeof fetch;
+  assertEquals(await isLockedKey("k", env, fail), true);
 });

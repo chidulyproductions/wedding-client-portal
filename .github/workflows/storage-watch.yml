@@ -6,7 +6,8 @@ name: client-audio storage watch
 # makes GitHub email the notification; the job summary lists usage and any
 # files no wedding_selections row points at.
 #
-# Read-only, with the same public anon key secret as keepalive.yml.
+# Read-only, with the same public anon key secret as keepalive.yml. Totals come
+# from the client_audio_usage() database function, so they include every file.
 
 on:
   schedule:

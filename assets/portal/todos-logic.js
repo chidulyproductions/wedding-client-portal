@@ -43,3 +43,7 @@ export function dueLabel(dateStr, today = new Date()) {
   if (n <= 14) return `Due in ${n} days`;
   return `Due ${fmt(dateStr)}`;
 }
+
+export function isOverdue(dateStr, today = new Date()) {
+  return !!dateStr && daysUntil(dateStr, today) < 0;
+}

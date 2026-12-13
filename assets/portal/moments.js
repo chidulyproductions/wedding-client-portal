@@ -19,3 +19,10 @@ export function daysUntil(dateStr, today = new Date()) {
   const target = new Date(y, m - 1, d);
   return Math.round((target - localMidnight(today)) / 86400000);
 }
+
+export function countdownLabel(days) {
+  if (days > 1) return `${days} days to go`;
+  if (days === 1) return "Tomorrow";
+  if (days === 0) return "Today";
+  return "";
+}
