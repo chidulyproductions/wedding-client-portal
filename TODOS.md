@@ -48,6 +48,7 @@ Extend the portal beyond weddings (corporate, private events). Deferred 2026-12-
 **Priority:** P2 | **Effort:** L
 **Depends on:** Chris's home server being ready to host it
 **Decided 2026-12-13:** no Supabase Pro. Self-host on the home server long term; until then, rely on the two keep-alives.
+**Not before spring 2027:** Chris will trial the home server on less important projects for a few months first (said 2026-12-13). The portal stays on free-tier Supabase until that trial goes well.
 
 Why: the free-tier project pauses after inactivity. It was down Sep 7 - Oct 5 and again about Oct 19 - Dec 11 (2026), taking the music pages and admin with it. Only Pro guarantees no pause. Two pingers now run every 4 hours, each doing a real `keepalive` RPC query: `.github/workflows/keepalive.yml` and the Cloudflare Worker `chiduly-supabase-keepalive` (`keepalive-worker/`). That lowers the risk but doesn't remove it, so check the project is up before inviting a couple.
 
