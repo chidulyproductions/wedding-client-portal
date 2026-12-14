@@ -226,6 +226,8 @@ select is((select chosen_by from public.my_weddings()), 'Ana', 'pick records who
 select is((select count(*)::int from public.claim_pick_notice('00000000-0000-0000-0000-0000000000c1')), 1, 'first notice claim returns the pick');
 select is((select label from public.estimates where id = '00000000-0000-0000-0000-0000000000e2'), 'Pro', 'label readable');
 select is((select count(*)::int from public.claim_pick_notice('00000000-0000-0000-0000-0000000000c1')), 0, 'second claim returns nothing');
+select lives_ok($$ select public.choose_estimate('00000000-0000-0000-0000-0000000000e2') $$, 'choosing the same package again is fine');
+select is((select count(*)::int from public.claim_pick_notice('00000000-0000-0000-0000-0000000000c1')), 0, 'same pick again sends no new notice');
 select is((select count(*)::int from public.claim_pick_notice('00000000-0000-0000-0000-0000000000c2')), 0, 'no claim on another wedding');
 select lives_ok($$ select public.choose_estimate('00000000-0000-0000-0000-0000000000e1') $$, 'member can change the pick while quoted');
 select is((select count(*)::int from public.claim_pick_notice('00000000-0000-0000-0000-0000000000c1')), 1, 'a changed pick can be claimed again');
@@ -333,6 +335,10 @@ begin
   end if;
   if v_stage <> 'quoted' then
     raise exception 'Your package is set. Ask Chris if you want to change it.' using errcode = '42501';
+  end if;
+  -- Choosing the package already chosen changes nothing (and so sends no second email).
+  if exists (select 1 from public.clients where id = v_client and chosen_estimate_id = p_estimate_id) then
+    return;
   end if;
   select display_name into v_name from public.client_members
    where client_id = v_client and email = public.jwt_email() and removed_at is null
@@ -459,16 +465,18 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
--- Compares as text, so a folder name that isn't a uuid never raises a cast error.
+-- is_member_of_client is called on the folder id directly: a subquery on
+-- clients would run under the member's RLS, where clients is admin-only.
+-- The CASE guards the cast, so a folder that isn't a uuid is simply refused.
 create policy "client-docs read" on storage.objects
   for select to authenticated
   using (
     bucket_id = 'client-docs'
     and (
       public.is_admin()
-      or exists (select 1 from public.clients c
-                 where c.id::text = split_part(name, '/', 1)
-                   and public.is_member_of_client(c.id))
+      or public.is_member_of_client(
+           case when split_part(objects.name, '/', 1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                then split_part(objects.name, '/', 1)::uuid end)
     )
   );
 create policy "client-docs admin insert" on storage.objects

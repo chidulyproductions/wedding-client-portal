@@ -65,3 +65,8 @@ To free the disk afterwards: `supabase stop --no-backup` then `colima delete -f 
 **Why:** storage-api's `canUpload` runs the policy as a dry-run `testPermission` insert with no size, before the upload. The real row (with `metadata.size`) is written later by `completeUpload` as a superuser, which skips RLS. So the policy only ever sees finished uploads, and nothing it does can serialize them.
 **What worked:** kept the simple stable policy check for ordinary use, documented the gap, and left the daily storage-watch run as the backstop.
 **Note for next time:** a hard cap would need a BEFORE INSERT trigger on `storage.objects` (it fires on the superuser write, with the size) or a server-side upload proxy. Check first whether hosted Supabase lets migrations add triggers to the storage schema.
+
+## Storage read policy that checks the folder against `clients` (2026-12-14)
+**What didn't work:** `exists (select 1 from public.clients c where c.id::text = split_part(name, '/', 1) and is_member_of_client(c.id))` in a `storage.objects` policy. Two separate faults: the bare `name` bound to `clients.name` (the couple's name), not the object's name; and once qualified as `objects.name`, the subquery still returned nothing for a couple, because it runs under the couple's own RLS and `clients` is admin-only.
+**What worked:** call the security-definer check on the folder id directly, with a guarded cast: `is_member_of_client(case when split_part(objects.name,'/',1) ~* '<uuid regex>' then split_part(objects.name,'/',1)::uuid end)`.
+**Note for next time:** inside a policy, qualify the table's own columns, and don't query RLS-protected tables from it; put the lookup in a security-definer function. pgTAP test 160 caught both.
