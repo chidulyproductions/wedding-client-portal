@@ -1,0 +1,198 @@
+// Admin sections for phase 2: stage, estimates (PDFs in client-docs) and
+// payment lines. Every database value is rendered with textContent via el().
+
+import { defaultDeposit, estimatePayload, orderEstimates } from "/assets/portal/estimates-logic.js";
+import { formatUSD, lineAmount, orderLines, paymentPayload } from "/assets/portal/money-logic.js";
+
+const STAGES = [["quoted", "Quoted"], ["booked", "Booked"], ["closed", "Closed"]];
+const KINDS = [["deposit", "Deposit"], ["balance", "Balance"], ["extra", "Extra"]];
+
+export function moneySections({ sb, el, note, client, clientId, estimates, payments, status, refresh }) {
+  const say = (text, isError = false) => status.replaceChildren(note(text, isError));
+  const btn = (text, onClick) => el("button", { className: "action-btn", textContent: text, on: { click: onClick } });
+  const options = (pairs, current) => pairs.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === current }));
+
+  // ── Stage ──
+  const stage = el("select", {}, ...options(STAGES, client.stage));
+  const saveStage = btn("Save stage", async () => {
+    if (stage.value === "closed" && !confirm(`Close ${client.name}? Their sign-in stops working. Nothing is deleted.`)) return;
+    const { error } = await sb.from("clients").update({ stage: stage.value }).eq("id", clientId);
+    if (error) return say(error.message, true);
+    refresh();
+  });
+
+  // ── Estimates ──
+  async function openPdf(path) {
+    const win = window.open("", "_blank");
+    const { data, error } = await sb.storage.from("client-docs").createSignedUrl(path, 600);
+    if (error || !data?.signedUrl) { if (win) win.close(); return say("Couldn't open the PDF: " + (error?.message || "no link"), true); }
+    if (win) { win.opener = null; win.location.href = data.signedUrl; }
+  }
+  async function uploadPdf(file) {
+    if (!file) return { path: null };
+    if (file.type !== "application/pdf") return { error: "Pick a PDF file." };
+    const path = `${clientId}/${crypto.randomUUID()}.pdf`;
+    const { error } = await sb.storage.from("client-docs").upload(path, file, { contentType: "application/pdf", upsert: false });
+    return error ? { error: error.message } : { path };
+  }
+  const removePdf = (path) => path ? sb.storage.from("client-docs").remove([path]) : Promise.resolve();
+
+  const estimateRows = orderEstimates(estimates).map((e) => {
+    const row = el("div", { className: "todo-row" });
+    const chosen = client.chosen_estimate_id === e.id;
+    const view = () => row.replaceChildren(
+      el("span", { textContent: `${chosen ? "✓ " : ""}${e.label} · ${formatUSD(e.total)} · deposit ${formatUSD(e.deposit)}` }),
+      e.pdf_path ? btn("PDF", () => openPdf(e.pdf_path)) : el("span", { textContent: " (no PDF)" }),
+      chosen
+        ? btn("Clear pick", async () => {
+            const { error } = await sb.from("clients").update({ chosen_estimate_id: null, chosen_at: null, chosen_by: null }).eq("id", clientId);
+            if (error) return say(error.message, true);
+            refresh();
+          })
+        : btn("Set as chosen", async () => {
+            const { error } = await sb.from("clients").update({ chosen_estimate_id: e.id, chosen_at: new Date().toISOString(), chosen_by: "Chris" }).eq("id", clientId);
+            if (error) return say(error.message, true);
+            refresh();
+          }),
+      btn("Edit", edit),
+      btn("Delete", async () => {
+        if (!confirm(`Delete the ${e.label} estimate${e.pdf_path ? " and its PDF" : ""}?`)) return;
+        const { error } = await sb.from("estimates").delete().eq("id", e.id);
+        if (error) return say(error.message, true);
+        await removePdf(e.pdf_path);
+        refresh();
+      }),
+    );
+    function edit() {
+      const label = el("input", { type: "text", value: e.label, maxLength: 80 });
+      const total = el("input", { type: "number", step: "0.01", min: "0", value: e.total, style: "width:110px" });
+      const deposit = el("input", { type: "number", step: "0.01", min: "0", value: e.deposit, style: "width:110px" });
+      const file = el("input", { type: "file", accept: "application/pdf", title: "Replace the PDF (optional)" });
+      row.replaceChildren(label, total, deposit, file,
+        btn("Save", async (ev) => {
+          const p = estimatePayload({ label: label.value, total: total.value, deposit: deposit.value });
+          if (!p.ok) return say(p.error, true);
+          ev.target.disabled = true;
+          const up = await uploadPdf(file.files[0]);
+          if (up.error) { ev.target.disabled = false; return say(up.error, true); }
+          const changes = up.path ? { ...p.row, pdf_path: up.path } : p.row;
+          const { error } = await sb.from("estimates").update(changes).eq("id", e.id);
+          if (error) { await removePdf(up.path); ev.target.disabled = false; return say(error.message, true); }
+          if (up.path) await removePdf(e.pdf_path);
+          refresh();
+        }),
+        btn("Cancel", view),
+      );
+    }
+    view();
+    return row;
+  });
+
+  const eFile = el("input", { type: "file", accept: "application/pdf" });
+  const eLabel = el("input", { type: "text", placeholder: "Name (e.g. Pro)", maxLength: 80 });
+  const eTotal = el("input", { type: "number", step: "0.01", min: "0", placeholder: "Total", style: "width:110px" });
+  const eDeposit = el("input", { type: "number", step: "0.01", min: "0", placeholder: "Deposit", style: "width:110px" });
+  let depositTouched = false;
+  eDeposit.addEventListener("input", () => { depositTouched = true; });
+  eTotal.addEventListener("input", () => { if (!depositTouched && eTotal.value !== "") eDeposit.value = defaultDeposit(eTotal.value); });
+  const addEstimate = btn("Add estimate", async (ev) => {
+    const p = estimatePayload({ label: eLabel.value, total: eTotal.value, deposit: eDeposit.value });
+    if (!p.ok) return say(p.error, true);
+    ev.target.disabled = true;
+    const up = await uploadPdf(eFile.files[0]);
+    if (up.error) { ev.target.disabled = false; return say(up.error, true); }
+    const sort = (estimates.reduce((m, x) => Math.max(m, x.sort ?? 0), 0)) + 1;
+    const { error } = await sb.from("estimates").insert({ ...p.row, client_id: clientId, pdf_path: up.path, sort });
+    if (error) { await removePdf(up.path); ev.target.disabled = false; return say(error.message, true); }
+    refresh();
+  });
+
+  // ── Payments ──
+  const chosen = estimates.find((x) => x.id === client.chosen_estimate_id);
+  const chosenTotal = chosen ? Number(chosen.total) : null;
+  const lines = orderLines(payments);
+  const paymentRows = lines.map((l) => {
+    const row = el("div", { className: "todo-row" });
+    const view = () => {
+      const amount = lineAmount(l, lines, chosenTotal);
+      row.replaceChildren(
+        el("span", { textContent:
+          `${l.label} · ${amount === null ? "amount to come" : formatUSD(amount)}${l.kind === "balance" && l.amount === null ? " (auto)" : ""}` +
+          `${l.due_date ? " · due " + l.due_date : ""}${l.paid_on ? " · PAID " + l.paid_on : ""}${l.wave_url ? " · Wave link" : ""}` }),
+        l.paid_on
+          ? btn("Mark unpaid", async () => {
+              const { error } = await sb.from("payments").update({ paid_on: null }).eq("id", l.id);
+              if (error) return say(error.message, true);
+              refresh();
+            })
+          : btn("Mark paid", async () => {
+              const day = prompt("Paid on (YYYY-MM-DD)", new Date().toLocaleDateString("en-CA"));
+              if (!day) return;
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return say("That date doesn't look right.", true);
+              const { error } = await sb.from("payments").update({ paid_on: day }).eq("id", l.id);
+              if (error) return say(error.message, true);
+              refresh();
+            }),
+        btn("Edit", edit),
+        btn("Delete", async () => {
+          if (!confirm(`Delete the ${l.label} line?`)) return;
+          const { error } = await sb.from("payments").delete().eq("id", l.id);
+          if (error) return say(error.message, true);
+          refresh();
+        }),
+      );
+    };
+    function edit() {
+      const f = paymentFields(l);
+      row.replaceChildren(...f.nodes,
+        btn("Save", async (ev) => {
+          const p = paymentPayload(f.values());
+          if (!p.ok) return say(p.error, true);
+          ev.target.disabled = true;
+          const { error } = await sb.from("payments").update(p.row).eq("id", l.id);
+          if (error) { ev.target.disabled = false; return say(error.message, true); }
+          refresh();
+        }),
+        btn("Cancel", view),
+      );
+    }
+    view();
+    return row;
+  });
+
+  function paymentFields(l = {}) {
+    const kind = el("select", {}, ...options(KINDS, l.kind || "deposit"));
+    const label = el("input", { type: "text", maxLength: 80, value: l.label || "", placeholder: "Label" });
+    const amount = el("input", { type: "number", step: "0.01", min: "0", value: l.amount ?? "", placeholder: "Amount (blank = auto balance)", style: "width:120px" });
+    const due = el("input", { type: "date", value: l.due_date || "", title: "Due date" });
+    const wave = el("input", { type: "url", value: l.wave_url || "", placeholder: "Wave invoice link (https://…)" });
+    const paid = el("input", { type: "date", value: l.paid_on || "", title: "Paid on (blank = not paid)" });
+    const noteIn = el("input", { type: "text", maxLength: 500, value: l.note || "", placeholder: "Note for the couple (optional)" });
+    kind.addEventListener("change", () => { if (!label.value) label.value = KINDS.find(([v]) => v === kind.value)[1]; });
+    return {
+      nodes: [kind, label, amount, due, wave, paid, noteIn],
+      values: () => ({ kind: kind.value, label: label.value, amount: amount.value, due: due.value, wave: wave.value, paid: paid.value, note: noteIn.value }),
+    };
+  }
+  const newLine = paymentFields();
+  const addLine = btn("Add payment line", async (ev) => {
+    const p = paymentPayload(newLine.values());
+    if (!p.ok) return say(p.error, true);
+    ev.target.disabled = true;
+    const sort = (payments.reduce((m, x) => Math.max(m, x.sort ?? 0), 0)) + 1;
+    const { error } = await sb.from("payments").insert({ ...p.row, client_id: clientId, sort });
+    if (error) { ev.target.disabled = false; return say(error.message, true); }
+    refresh();
+  });
+
+  return [
+    el("h3", { textContent: "Stage" }), stage, saveStage,
+    el("h3", { textContent: "Estimates" }),
+    client.chosen_at ? el("p", { textContent: `Chosen ${new Date(client.chosen_at).toLocaleString()}${client.chosen_by ? " by " + client.chosen_by : ""}` }) : null,
+    ...estimateRows,
+    el("div", {}, eFile, eLabel, eTotal, eDeposit, addEstimate),
+    el("h3", { textContent: "Payments" }),
+    ...paymentRows,
+    el("div", {}, ...newLine.nodes, addLine),
+  ].filter(Boolean);
+}

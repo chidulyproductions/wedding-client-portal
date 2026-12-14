@@ -3,6 +3,7 @@
 // Every user-entered string is rendered with textContent.
 
 import { editPayload } from "/assets/portal/todos-logic.js";
+import { moneySections } from "/assets/admin/money-admin.js";
 
 const sb = window.__adminSb;
 const dlg = () => document.getElementById("portal-dialog");
@@ -53,15 +54,19 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
   d.replaceChildren(el("p", { textContent: "Loading…" }));
   openDialog(d);
 
-  const [{ data: client, error: cErr }, { data: members, error: mErr }, { data: todos, error: tErr }] = await Promise.all([
+  const [{ data: client, error: cErr }, { data: members, error: mErr }, { data: todos, error: tErr },
+         { data: estimates, error: eErr }, { data: payments, error: pErr }] = await Promise.all([
     sb.from("clients").select("*").eq("id", clientId).single(),
     sb.from("client_members").select("*").eq("client_id", clientId).is("removed_at", null).order("created_at"),
     sb.from("todos").select("*").eq("client_id", clientId).order("sort"),
+    sb.from("estimates").select("*").eq("client_id", clientId),
+    sb.from("payments").select("*").eq("client_id", clientId),
   ]);
   if (cErr) { d.replaceChildren(note("Couldn't load: " + cErr.message, true)); return; }
   const status = el("div");
   // An empty list must mean "none", never "the query failed".
-  const loadErrors = [mErr && "people: " + mErr.message, tErr && "to-dos: " + tErr.message].filter(Boolean);
+  const loadErrors = [mErr && "people: " + mErr.message, tErr && "to-dos: " + tErr.message,
+    eErr && "estimates: " + eErr.message, pErr && "payments: " + pErr.message].filter(Boolean);
   if (loadErrors.length) status.append(note("Couldn't load " + loadErrors.join("; ") + ". Close and reopen to retry.", true));
   const refresh = () => window.openPortalPanel(clientId);
 
@@ -174,6 +179,7 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
   d.replaceChildren(
     el("h2", { textContent: `${client.name} · portal ${client.portal_on ? "ON" : "off"}` }), sw,
     el("h3", { textContent: "Venue" }), venue, saveVenue,
+    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], status, refresh }),
     el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, addMember,
     el("h3", { textContent: "To-dos" }), ...todoRows,
     el("div", {}, tBody, tOwner, el("label", {}, tPrivate, " private"), tDue, addTodo),
