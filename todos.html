@@ -7,6 +7,7 @@
   <meta name="robots" content="noindex">
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/portal/portal.css">
+  <link rel="stylesheet" href="/assets/portal/nav.css">
   <style>
     .todo { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border); }
     .todo input[type=checkbox] { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--accent); }
@@ -20,7 +21,7 @@
 </head>
 <body>
 <main>
-  <div class="topbar"><a id="back" href="/home">← Home</a><button class="btn-quiet" id="out">Sign out</button></div>
+  <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
   <h1>To-dos</h1>
   <h2>Couple</h2>
   <div id="couple"></div>
@@ -36,10 +37,11 @@
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
   import { groupTodos, dueLabel, isOverdue, editPayload } from "/assets/portal/todos-logic.js";
+  import { mountNav } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings } = await requireWedding();
-  if (weddings.length > 1) document.getElementById("back").href = `/home?w=${wedding.client_id}`;
+  mountNav(document.getElementById("nav"), { wedding, weddings, current: "todos" });
   if (wedding.stage === "quoted") {
     const main = document.querySelector("main");
     const top = main.querySelector(".topbar");

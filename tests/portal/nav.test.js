@@ -1,0 +1,50 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { navItems } from "../../assets/portal/nav.js";
+
+const music = { name: "Mike & Clare", date: "2027-07-19" };
+const labels = (items) => items.map((i) => i.label);
+
+Deno.test("quoted: Home, Estimates, Payments only", () => {
+  assertEquals(labels(navItems({ stage: "quoted", current: "home", music })), ["Home", "Estimates", "Payments"]);
+});
+
+Deno.test("booked: all five, in order", () => {
+  assertEquals(labels(navItems({ stage: "booked", current: "home", music })),
+    ["Home", "Estimates", "Payments", "To-dos", "Music"]);
+});
+
+Deno.test("closed or unknown stage: Home only", () => {
+  assertEquals(labels(navItems({ stage: "closed", current: "home", music })), ["Home"]);
+  assertEquals(labels(navItems({ stage: undefined, current: "home", music })), ["Home"]);
+  assertEquals(labels(navItems({ stage: "something-new", current: "home", music })), ["Home"]);
+});
+
+Deno.test("marks only the current page", () => {
+  const items = navItems({ stage: "booked", current: "money", music });
+  assertEquals(items.filter((i) => i.current).map((i) => i.label), ["Payments"]);
+});
+
+Deno.test("single wedding: plain addresses", () => {
+  const items = navItems({ stage: "booked", current: "home", music });
+  assertEquals(items.map((i) => i.href), [
+    "/home", "/estimates", "/money", "/todos",
+    "/music?name=Mike%20%26%20Clare&date=2027-07-19",
+  ]);
+});
+
+Deno.test("several weddings: every portal page keeps the chosen wedding", () => {
+  const items = navItems({ stage: "booked", current: "home", weddingId: "abc-123", music });
+  assertEquals(items.slice(0, 4).map((i) => i.href),
+    ["/home?w=abc-123", "/estimates?w=abc-123", "/money?w=abc-123", "/todos?w=abc-123"]);
+});
+
+Deno.test("wedding id is encoded, not pasted raw", () => {
+  const [home] = navItems({ stage: "quoted", current: "home", weddingId: "a&b=c" });
+  assertEquals(home.href, "/home?w=a%26b%3Dc");
+});
+
+Deno.test("booked but no name or date: no Music link rather than a broken one", () => {
+  assertEquals(labels(navItems({ stage: "booked", current: "home" })), ["Home", "Estimates", "Payments", "To-dos"]);
+  assertEquals(labels(navItems({ stage: "booked", current: "home", music: { name: "X" } })),
+    ["Home", "Estimates", "Payments", "To-dos"]);
+});

@@ -7,6 +7,7 @@
   <meta name="robots" content="noindex">
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/portal/portal.css">
+  <link rel="stylesheet" href="/assets/portal/nav.css">
   <style>
     .packages { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 16px; }
     .package { border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
@@ -19,7 +20,7 @@
 </head>
 <body>
 <main>
-  <div class="topbar"><a id="back" href="/home">← Home</a><button class="btn-quiet" id="out">Sign out</button></div>
+  <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
   <h1>Estimates</h1>
   <p class="sub" id="intro"></p>
   <div class="packages" id="packages"></div>
@@ -30,11 +31,11 @@
   import { SUPABASE_URL } from "/assets/portal/config.js";
   import { formatUSD } from "/assets/portal/money-logic.js";
   import { canChoose, visibleEstimates } from "/assets/portal/estimates-logic.js";
+  import { mountNav } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings } = await requireWedding();
-  const w = weddings.length > 1 ? `?w=${wedding.client_id}` : "";
-  document.getElementById("back").href = "/home" + w;
+  mountNav(document.getElementById("nav"), { wedding, weddings, current: "estimates" });
   const msg = document.getElementById("msg");
   const say = (text, isError = false) => { msg.textContent = text; msg.className = "msg" + (isError ? " error" : ""); };
 

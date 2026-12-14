@@ -2134,6 +2134,28 @@
       return mode;
     }
 
+    // The portal menu, in a strip above the brochure. A Home link goes up at
+    // once so the page is never a dead end; the rest follows the wedding's
+    // stage once my_weddings answers. The admin is not a member, finds no
+    // wedding there, and keeps Home only.
+    async function mountBrochureNav() {
+      const css = document.createElement('link');
+      css.rel = 'stylesheet'; css.href = '/assets/portal/nav.css';
+      document.head.append(css);
+      const strip = document.createElement('div'); strip.className = 'portal-nav-strip';
+      const nav = document.createElement('nav'); nav.className = 'portal-nav';
+      nav.setAttribute('aria-label', 'Your wedding');
+      const home = document.createElement('a'); home.href = '/home'; home.textContent = 'Home';
+      nav.append(home); strip.append(nav); document.body.prepend(strip);
+      try {
+        const { mountNav } = await import('/assets/portal/nav.js');
+        const { data, error } = await sb.rpc('my_weddings');
+        if (error || !data) return;
+        const wedding = data.find(w => w.client_key === getClientKey());
+        if (wedding) mountNav(nav, { wedding, weddings: data, current: 'music' });
+      } catch (e) { console.log('Menu error:', e); }
+    }
+
     async function checkLockStatus() {
       // Lock state now comes from wedding_status() inside resolveBrochureMode;
       // the old direct read of the clients table is no longer allowed.
@@ -3890,12 +3912,7 @@
         bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:10000;padding:10px 16px;text-align:center;font-family:var(--font-body);font-size:.9rem;color:#fff;background:#9b3b3b';
         document.body.append(bar);
       }
-      if (brochureMode === 'portal') {
-        const a = document.createElement('a');
-        a.href = '/home'; a.textContent = '← Home';
-        a.style.cssText = 'position:fixed;top:12px;left:12px;z-index:50;font-family:Raleway,sans-serif;font-size:.85rem;color:#7a7275;background:#faf6f1;padding:6px 10px;border-radius:8px;border:1px solid #ddd8d2;text-decoration:none';
-        document.body.append(a);
-      }
+      if (brochureMode === 'portal') mountBrochureNav();
       initMakeSelectionLinks();
       initAudioControls();
       // The progress line appears only once the saved program is in. If the

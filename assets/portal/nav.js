@@ -1,0 +1,55 @@
+// The menu across the top of every signed-in portal page. Links follow the
+// wedding's stage, not what each page holds: a quoted couple sees Estimates and
+// Payments, a booked one also sees To-dos and Music. Anything else (closed, or a
+// stage this code doesn't know yet) gets Home only, so a new stage never
+// exposes a section by accident.
+const SECTIONS = [
+  { key: "home", label: "Home", path: "/home", stages: ["quoted", "booked"] },
+  { key: "estimates", label: "Estimates", path: "/estimates", stages: ["quoted", "booked"] },
+  { key: "money", label: "Payments", path: "/money", stages: ["quoted", "booked"] },
+  { key: "todos", label: "To-dos", path: "/todos", stages: ["booked"] },
+  { key: "music", label: "Music", stages: ["booked"] },
+];
+
+// weddingId is set only when the person has more than one wedding, so each
+// page opens the same one. The music page picks its wedding by name and date.
+export function navItems({ stage, current, weddingId = null, music = null }) {
+  const w = weddingId ? `?w=${encodeURIComponent(weddingId)}` : "";
+  const items = [];
+  for (const s of SECTIONS) {
+    if (s.key !== "home" && !s.stages.includes(stage)) continue;
+    let href;
+    if (s.key === "music") {
+      if (!music || !music.name || !music.date) continue;
+      href = `/music?name=${encodeURIComponent(music.name)}&date=${encodeURIComponent(music.date)}`;
+    } else {
+      href = s.path + w;
+    }
+    items.push({ key: s.key, label: s.label, href, current: s.key === current });
+  }
+  return items;
+}
+
+// Fills an existing <nav> with the links. DOM methods only: names come from
+// the database and must never reach markup.
+export function renderNav(nav, items) {
+  nav.replaceChildren();
+  for (const item of items) {
+    const a = document.createElement("a");
+    a.href = item.href;
+    a.textContent = item.label;
+    if (item.current) a.setAttribute("aria-current", "page");
+    nav.append(a);
+  }
+}
+
+// What every portal page calls once it knows the wedding.
+export function mountNav(nav, { wedding, weddings, current }) {
+  if (!nav) return;
+  renderNav(nav, navItems({
+    stage: wedding.stage,
+    current,
+    weddingId: weddings.length > 1 ? wedding.client_id : null,
+    music: { name: wedding.name, date: wedding.wedding_date },
+  }));
+}

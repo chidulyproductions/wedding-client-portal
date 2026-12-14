@@ -1,0 +1,17 @@
+/* The portal menu (assets/portal/nav.js). Loaded by the portal pages and by the
+   music brochure in portal mode, so every rule is scoped to .portal-nav and the
+   colours fall back for the brochure, which defines its own variables. */
+.portal-nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-family: 'Raleway', system-ui, sans-serif; font-size: .95rem; }
+.portal-nav a { color: var(--gray, #7a7275); text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
+.portal-nav a:hover, .portal-nav a:focus-visible { color: var(--text, #1a1218); }
+.portal-nav a[aria-current="page"] { color: var(--text, #1a1218); border-bottom-color: var(--accent, #a07840); }
+
+/* On a phone the menu takes its own line under Sign out. */
+@media (max-width: 560px) {
+  .topbar { justify-content: flex-end; }
+  .topbar .portal-nav { order: 2; flex-basis: 100%; gap: 4px 14px; }
+}
+
+/* The brochure has no topbar: the menu sits in a strip above the page. */
+.portal-nav-strip { background: #faf6f1; border-bottom: 1px solid #ddd8d2; padding: 10px 20px; }
+.portal-nav-strip .portal-nav { max-width: 900px; margin: 0 auto; }
