@@ -54,16 +54,6 @@ Why: the free-tier project pauses after inactivity. It was down Sep 7 - Oct 5 an
 
 The move would cover Postgres plus the schema in `supabase/migrations/`, Auth (magic links over the Google Workspace SMTP), Storage (`client-audio`), and the Edge Functions. It also means updating the Supabase URL and keys in the pages, Cloudflare variables and GitHub secrets.
 
-## Notifications: One Monthly Summary Email to Chris
-**Priority:** P2 | **Effort:** M
-**Depends on:** client portal phase 1 live (the `todos` table and the selections audit log)
-**Deferred because:** Chris decided on 2026-12-11 that he wants one summary email a month, not one email per change, for both music picks and couple to-dos. Phase 1's per-change to-do email (plan Task 12) was built, reviewed and then reverted (commits a7e33ba and c5a3abc, reverted in ba725ae and ff95cb1).
-
-Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Function once a month. The function reads the month's changes with the service role (`wedding_selections_audit` for music picks; `todos` rows added or ticked off by couples) and sends Chris a single email grouped by wedding. Nothing goes to clients. Lessons from the reverted per-change version, which the review found:
-- pg_net's functions live in schema `net`, and `net.http_post` takes a jsonb body. The production trigger `notify_dj_on_selection_change` calls `pg_net.http_post` with a text body, so it always fails silently. Only 1 of 10 clients has `last_notified_at` set (2026-04-04). Drop or replace that trigger when the summary ships.
-- Never let an anon-callable function email text taken from its request. Read the data from the database instead, and escape it in the email.
-- Run `create extension if not exists pg_net with schema extensions;` if anything still calls pg_net in production.
-
 ## Retire the Legacy load-selections / save-selection Functions
 **Priority:** P3 | **Effort:** S
 **Depends on:** every wedding being switched on (or past), so nothing uses the old `?name&date` path
