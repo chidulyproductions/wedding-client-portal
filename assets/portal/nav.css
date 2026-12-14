@@ -6,12 +6,21 @@
 .portal-nav a:hover, .portal-nav a:focus-visible { color: var(--text, #1a1218); }
 .portal-nav a[aria-current="page"] { color: var(--text, #1a1218); border-bottom-color: var(--accent, #a07840); }
 
-/* On a phone the menu takes its own line under Sign out. */
+/* The brochure has no topbar: the menu sits in a strip above the page.
+   position + z-index: the brochure paints a fixed background layer
+   (body::before) that would otherwise cover a plain block. */
+.portal-nav-strip { position: relative; z-index: 20; background: #1a1818; border-bottom: 1px solid rgba(183, 110, 121, .25); padding: 10px 20px; }
+.portal-nav-strip .portal-nav { max-width: 900px; margin: 0 auto; }
+/* The brochure is dark: light links, champagne for the current page. */
+.portal-nav-strip .portal-nav a { color: #b8aaae; }
+.portal-nav-strip .portal-nav a:hover, .portal-nav-strip .portal-nav a:focus-visible,
+.portal-nav-strip .portal-nav a[aria-current="page"] { color: #f7e7ce; }
+.portal-nav-strip .portal-nav a[aria-current="page"] { border-bottom-color: #b76e79; }
+
+/* On a phone the menu takes its own line under Sign out. Last, so it wins. */
 @media (max-width: 560px) {
   .topbar { justify-content: flex-end; }
   .topbar .portal-nav { order: 2; flex-basis: 100%; gap: 4px 14px; }
+  .portal-nav-strip { padding: 10px 16px; }
+  .portal-nav-strip .portal-nav { gap: 4px 14px; }
 }
-
-/* The brochure has no topbar: the menu sits in a strip above the page. */
-.portal-nav-strip { background: #faf6f1; border-bottom: 1px solid #ddd8d2; padding: 10px 20px; }
-.portal-nav-strip .portal-nav { max-width: 900px; margin: 0 auto; }
