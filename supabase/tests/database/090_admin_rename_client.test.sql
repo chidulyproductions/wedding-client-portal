@@ -3,7 +3,6 @@
 -- switched-on wedding owns.
 begin;
 select no_plan();
-alter table public.wedding_selections disable trigger notify_dj_trigger;
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-0000000000a1', 'chris@test.invalid', now()),
@@ -91,6 +90,5 @@ select is((select count(*) from public.wedding_selections where client_key = 'an
   0::bigint, 'anon does not');
 reset role;
 
-alter table public.wedding_selections enable trigger notify_dj_trigger;
 select * from finish();
 rollback;

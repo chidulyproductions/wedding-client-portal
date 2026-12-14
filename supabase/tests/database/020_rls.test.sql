@@ -1,9 +1,7 @@
 begin;
 select no_plan();
 
--- Keep test writes from reaching the live notify-dj function. The audit
--- trigger stays on so its permissions are tested too.
-alter table public.wedding_selections disable trigger notify_dj_trigger;
+-- The audit trigger stays on so its permissions are tested too.
 
 -- Fixtures (fake people only). Membership needs a confirmed auth.users row.
 insert into auth.users (id, email, email_confirmed_at) values
@@ -94,6 +92,5 @@ select is((select client_key from clients where id = '00000000-0000-0000-0000-00
 select throws_ok($$ select * from spotify_tokens $$, '42501', null, 'admin session cannot read spotify_tokens either');
 reset role;
 
-alter table public.wedding_selections enable trigger notify_dj_trigger;
 select * from finish();
 rollback;

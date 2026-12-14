@@ -1,6 +1,5 @@
 begin;
 select no_plan();
-alter table public.wedding_selections disable trigger notify_dj_trigger;
 
 -- Membership needs a confirmed auth.users row (Ruling R14).
 insert into auth.users (id, email, email_confirmed_at) values
@@ -35,6 +34,5 @@ select lives_ok($$ insert into storage.objects (bucket_id, name) values ('client
 select throws_ok($$ insert into storage.objects (bucket_id, name) values ('client-audio', 'ed---flo-2027-08-14/zz/../b.mp3') $$, '42501', null, 'path tricks refused');
 reset role;
 
-alter table public.wedding_selections enable trigger notify_dj_trigger;
 select * from finish();
 rollback;

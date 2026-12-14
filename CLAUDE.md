@@ -20,7 +20,7 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 - `functions/api/send-link.js` → `lib/send-link.js` — Cloudflare Pages Function the admin page calls to create a member's auth user and email their sign-in link. Admin-only (`lib/admin-check.js`).
 - `_headers`, `_redirects` — Cloudflare Pages headers (noindex, no framing) and the `/music` route.
 - `supabase/functions/` — every Edge Function, one folder each (table below).
-- `supabase/migrations/` — schema, plus the trigger that calls `notify-dj`.
+- `supabase/migrations/` — schema, policies, triggers and database functions.
 - `.github/workflows/keepalive.yml` — runs a real database query every 4 hours so the free-tier project is not paused (every 3 days was not enough; see `ERRORS.md`). Only Supabase Pro guarantees no pause.
 - `keepalive-worker/` — second, independent keep-alive: Cloudflare Worker `chiduly-supabase-keepalive`, cron `37 */4 * * *`, same `keepalive` RPC. Not part of the Pages build. Deploy by hand: `cd keepalive-worker && npx wrangler@4 deploy`. A failed run shows under the Worker's Cron Events in the Cloudflare dashboard.
 - `legacy-redirect/` — the only thing GitHub Pages serves now: forwarding pages for old links.
@@ -32,7 +32,6 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 | `load-selections` | client page, on load | Returns every row for a `client_key`, oldest first. Uses the service-role key; refuses (403) a key owned by a switched-on wedding. |
 | `save-selection` | client page, `saveCustomMomentDef` only | Writes a custom-moment definition row. Uses the service-role key, so it refuses anything but `custom-def-…` rows (`allowed.ts`). |
 | `spotify` | client page | Looks up track / playlist / album metadata for a Spotify URL. |
-| `notify-dj` | database trigger on `wedding_selections` | Emails the DJ when a client saves or changes a selection. |
 | `send-reply-email` | admin page | Emails the client via Resend when the admin replies to a note. |
 | `admin-delete-client` | admin page | Deletes a client. |
 | `spotify-auth`, `spotify-callback` | admin page | OAuth connect for the DJ's Spotify account. `spotify-auth` is admin-only (POST with the admin's session) and returns the consent URL with a one-time, 10-minute `state` kept in `spotify_oauth_states` (`_shared/oauth_state.ts`); the callback uses it up and refuses any other, so nobody else's consent can replace the stored token and a leaked link can't be replayed. A failed connect just needs Connect Spotify pressed again. |
@@ -64,7 +63,7 @@ pgTAP tests in `supabase/tests/database/`); `supabase/migrations-applied/` is th
 ### Supabase Storage
 
 - `client-audio` — public bucket for uploaded custom audio. New objects are named `<client_key>/<random UUID>.<original extension>` (one folder per wedding, so storage rules can scope uploads to a wedding); older uploads sit at the bucket root as `<UUID>.<ext>`. A file's owner is worked out by `audio_object_client_key`: a switched-on folder wins, then a switched-on wedding with a row pointing at the file, else the folder name, else the row. That is why a renamed wedding keeps its old-folder files without moving them. URLs are public but unguessable. The bucket itself enforces a 25 MB file size limit and an audio-only MIME allowlist. Uploads and deletes must go into a wedding folder: anon may write only to a real, switched-off wedding's folder; a switched-on wedding's folder takes members and the admin only. Listing the bucket is closed to anon.
-- **Known exposure:** because the anon key is public and old links stay open until a wedding is switched on, anyone who knows a switched-off wedding's key can upload to its folder. Per-file limits are enforced but total volume is not. **Budget: 500 MB** (~20 max-size files; Chris's call, 2026-11-04), deliberately under the free-tier storage quota. Nothing enforces it, but `.github/workflows/storage-watch.yml` checks it daily (`scripts/storage-watch.js`, read-only; totals from the `client_audio_usage()` database function, which counts every file). The run fails at 400 MB, so GitHub emails a warning, and the job summary lists any files no row points at. If uploads ever look wrong, list the bucket and cross-check every object against an `audio_url` in `wedding_selections` — anything unreferenced is junk.
+- **Known exposure:** because the anon key is public and old links stay open until a wedding is switched on, anyone who knows a switched-off wedding's key can upload to its folder. **Budget: 500 MB** (~20 max-size files; Chris's call, 2026-11-04), deliberately under the free-tier storage quota. Since 2026-12-14 the database enforces it: `audio_upload_room()` refuses a new upload once its wedding's folder holds 150 MB or the bucket holds 475 MB (the admin is exempt), and the brochure asks it first so the couple sees "Upload space is full — contact Chris". It only counts finished uploads (Storage checks the policy with a size-less dry run, then writes the row as a superuser), so a burst of parallel uploads can get past it. `.github/workflows/storage-watch.yml` also checks it daily (`scripts/storage-watch.js`, read-only; totals from the `client_audio_usage()` database function, which counts every file). The run fails at 400 MB, so GitHub emails a warning, and the job summary lists any files no row points at. If uploads ever look wrong, list the bucket and cross-check every object against an `audio_url` in `wedding_selections` — anything unreferenced is junk.
 
 ### Special section_id Conventions
 
@@ -108,7 +107,7 @@ wrong, compare the fixture with a real row from Supabase (see `ERRORS.md`).
 ## Environment
 
 - Supabase project ref: `lfnlftxqdelcrmbceiob`
-- Resend domain: `chiduly.com` (email from `notifications@send.chiduly.com`) — used by `send-reply-email` and `notify-dj`. Sign-in links use Supabase custom SMTP instead (chris@chiduly.com).
+- Resend domain: `chiduly.com` (email from `notifications@send.chiduly.com`) — used by `send-reply-email`. Sign-in links use Supabase custom SMTP instead (chris@chiduly.com).
 - RLS is **on** for `wedding_selections`, but switched-off weddings stay open to the public anon key (see Portal on/off).
 - Auth: admin and couples both sign in by magic link on `/`. The admin page invites members through `/api/send-link`; it never emails a couple unless Chris presses the button.
 

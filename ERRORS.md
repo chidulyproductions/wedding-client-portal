@@ -59,3 +59,9 @@ Same audit found Martin Garrix "Wherever You Are" and John Summit "Where You Are
 **What worked:** `select set_config('storage.allow_delete_query', 'true', true);` before the delete, which is what the Storage API itself does. RLS then applies as in production.
 **Note for next time:** under Colima, start the stack with `supabase start -x vector` (the vector container can't mount Colima's docker.sock).
 To free the disk afterwards: `supabase stop --no-backup` then `colima delete -f --data`. Plain `colima delete` keeps a ~10 GB data disk at `~/.colima/_lima/_disks`.
+
+## Capping total Supabase Storage usage with an RLS insert policy (2026-12-14)
+**What didn't work:** an insert policy on `storage.objects` that sums existing sizes stops one-at-a-time uploads, but 8 parallel uploads all passed. Adding `pg_advisory_xact_lock` in a volatile check function didn't help either.
+**Why:** storage-api's `canUpload` runs the policy as a dry-run `testPermission` insert with no size, before the upload. The real row (with `metadata.size`) is written later by `completeUpload` as a superuser, which skips RLS. So the policy only ever sees finished uploads, and nothing it does can serialize them.
+**What worked:** kept the simple stable policy check for ordinary use, documented the gap, and left the daily storage-watch run as the backstop.
+**Note for next time:** a hard cap would need a BEFORE INSERT trigger on `storage.objects` (it fires on the superuser write, with the size) or a server-side upload proxy. Check first whether hosted Supabase lets migrations add triggers to the storage schema.
