@@ -7,11 +7,12 @@
   <meta name="robots" content="noindex">
   <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/portal/portal.css">
+  <link rel="stylesheet" href="/assets/portal/nav.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 </head>
 <body>
 <main>
-  <div class="topbar"><span>Chi Duly Productions</span><button class="btn-quiet" id="out">Sign out</button></div>
+  <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
   <h1 id="names">Loading…</h1>
   <p class="sub" id="when"></p>
   <div id="cards"></div>
@@ -22,10 +23,12 @@
   import { groupTodos, openCount } from "/assets/portal/todos-logic.js";
   import { estimatesCardLine, chosenEstimate } from "/assets/portal/estimates-logic.js";
   import { moneyCardLine } from "/assets/portal/money-logic.js";
+  import { mountNav } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings } = await requireWedding();
   const w = weddings.length > 1 ? `&w=${wedding.client_id}` : "";
+  mountNav(document.getElementById("nav"), { wedding, weddings, current: "home" });
 
   document.getElementById("names").textContent = wedding.name;
   const days = daysUntil(wedding.wedding_date);

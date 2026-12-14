@@ -14,7 +14,7 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 ### Key Files
 
 - `index.html` — sign-in page: email box, "Send me a sign-in link". `404.html` is the not-found page (Cloudflare serves it for unknown paths).
-- `home.html` (`/home`) and `todos.html` (`/todos`) — a signed-in couple's portal home and shared to-do list. Shared code in `assets/portal/` (`session.js`, `config.js`, `todos-logic.js`, `brochure-mode.js`, `moments.js`).
+- `home.html` (`/home`) and `todos.html` (`/todos`) — a signed-in couple's portal home and shared to-do list. Shared code in `assets/portal/` (`session.js`, `config.js`, `todos-logic.js`, `brochure-mode.js`, `moments.js`, `nav.js`). Every signed-in page (and the music brochure in portal mode) carries the same menu from `nav.js`/`nav.css`: Home, Estimates, Payments, and once booked To-dos and Music. Links follow the stage, not what a page holds; an unknown stage gets Home only.
 - `estimates.html` (`/estimates`) and `money.html` (`/money`) — the couple's estimates (compare, view the PDF, choose one while quoted) and payment lines (with Pay on Wave links). Their logic is in `assets/portal/estimates-logic.js` and `money-logic.js`; the admin side is `assets/admin/money-admin.js`, mounted in the Portal panel.
 - `spotify-selections.html` (also at `/music`, see `_redirects`) — the music brochure. Clients paste Spotify/YouTube/SoundCloud links for each wedding moment. Has brochure (live program preview), per-section notes, additional notes + admin reply display.
 - `admin.html` — Admin dashboard. Manage clients, send magic links, edit name/date/email, toggle lock, delete clients, view client notes and send replies (with email notification), export to Spotify.

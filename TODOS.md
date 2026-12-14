@@ -37,3 +37,11 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 - **A lost pick email isn't resent.** `claim_pick_notice` marks the pick noticed before Resend is called; if the send fails, Chris gets no email for that pick (he still sees it in the admin panel). Fix: undo the mark when the send fails.
 - **Flip-flopping picks send one email each.** A quoted couple switching back and forth between two packages emails Chris every time. A cooldown would hide a real last-minute change, so none was added.
 - **"Quoted" hides Music and To-dos on the page only.** By design (spec, 2026-12-14): a quoted couple can still open `/music` by its own link. New clients start quoted, so set the stage to Booked when adding a couple who has already booked.
+
+## Brochure Follow-ups (from the portal-menu review, 2026-12-14)
+**Priority:** P3 | **Effort:** S each
+**Deferred because:** older behaviour, not made worse by the menu (the Home card already linked to the same music address).
+
+- `applyPersonalization()` in `spotify-selections.html` runs `decodeURIComponent` on a name `URLSearchParams` already decoded. A wedding name with `%` in it (e.g. "100% Us") throws in the startup handler, so mode, lock and loading never run. Fix: drop the extra decode and add a test.
+- The brochure ignores stage: a quoted couple who opens `/music?name=…&date=…` by hand gets the full editable brochure (the menu only hides the link), and `wedding_selections` rules aren't stage-gated. Decide whether quoted weddings see it read-only or not at all.
+- The menu strip on the music page appears once the portal-mode checks finish, so the page shifts down ~45px a moment after loading. Only matters if a couple taps very fast; a reserved placeholder from first paint would fix it.

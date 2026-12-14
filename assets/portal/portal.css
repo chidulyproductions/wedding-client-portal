@@ -23,6 +23,6 @@ input[type=email], input[type=text], input[type=date] { width: 100%; padding: 12
 .btn-quiet { background: none; border: 0; color: var(--gray); text-decoration: underline; font: inherit; cursor: pointer; padding: 0; }
 .msg { margin: 16px 0 0; }
 .msg.error { color: #9b2c2c; }
-.topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; font-size: .9rem; }
+.topbar { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-bottom: 24px; font-size: .9rem; }
 .topbar a { color: var(--gray); }
 .chooser { list-style: none; padding: 0; } .chooser li { margin: 0 0 10px; }
