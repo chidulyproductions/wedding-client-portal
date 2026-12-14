@@ -47,3 +47,13 @@ export function dueLabel(dateStr, today = new Date()) {
 export function isOverdue(dateStr, today = new Date()) {
   return !!dateStr && daysUntil(dateStr, today) < 0;
 }
+
+// Checks an edit before it is sent: the database enforces the same 1-500
+// characters, this just says so before a round trip. An empty date clears it.
+export function editPayload(body, due) {
+  const text = String(body ?? "").trim();
+  if (text.length < 1 || text.length > 500) return { ok: false, error: "A to-do needs 1 to 500 characters." };
+  const date = due ? String(due) : null;
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "That date doesn't look right." };
+  return { ok: true, body: text, due: date };
+}

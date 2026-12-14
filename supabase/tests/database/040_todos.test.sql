@@ -73,7 +73,7 @@ reset role;
 -- Admin sees everything
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","email":"chris@test.invalid","role":"authenticated"}', true);
-select ok((select count(*) from todos where private) = 1, 'admin sees private items');
+select ok((select count(*) from todos where private and client_id = '00000000-0000-0000-0000-0000000000c1') = 1, 'admin sees private items');
 select lives_ok($$ select admin_todo_upsert(null, '00000000-0000-0000-0000-0000000000c1', 'chris', 'Admin made', null, false) $$, 'admin calls admin_todo_upsert');
 select lives_ok($$ select admin_todo_set_done((select id from todos where body = 'Admin made'), true) $$, 'admin calls admin_todo_set_done');
 select lives_ok($$ select admin_todo_delete((select id from todos where body = 'Admin made')) $$, 'admin calls admin_todo_delete');
