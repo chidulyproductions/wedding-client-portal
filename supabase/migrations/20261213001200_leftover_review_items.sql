@@ -35,6 +35,8 @@ create trigger seed_todos_on_portal_on
 --    added themselves keep their dates: those dates were chosen by a person,
 --    not worked out from the wedding date. Shifting (rather than recomputing
 --    from the template) keeps any change Chris made to a template item's date.
+--    Assumes no single UPDATE both switches a wedding on and re-dates it (none
+--    does today): that would seed with the new date and then shift it again.
 create or replace function public.shift_todos_on_redate()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin

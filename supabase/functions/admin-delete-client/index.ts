@@ -149,8 +149,12 @@ Deno.serve(async (req) => {
         .eq("id", client.id)
 
       if (restoreErr) {
-        return new Response(JSON.stringify({ error: `Restore failed: ${restoreErr.message}` }), {
-          status: 500,
+        // 23505: clients_client_key_active_key, an active wedding already has these names and date.
+        const clash = restoreErr.code === "23505"
+        return new Response(JSON.stringify({ error: clash
+          ? "Another active wedding has the same names and date. Archive or rename it first."
+          : `Restore failed: ${restoreErr.message}` }), {
+          status: clash ? 409 : 500,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         })
       }
