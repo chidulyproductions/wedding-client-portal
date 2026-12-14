@@ -34,7 +34,7 @@ then each 2027 wedding's real numbers are loaded.
 
 | Stage | Couple sees | Pick |
 |---|---|---|
-| Quoted | Home, Estimates, Money. Music and To-dos are hidden (cards gone; the pages say they open once booked). | Can choose and change |
+| Quoted | Home, Estimates, Money. Music and To-dos are hidden: their Home cards don't show and the to-dos page says it opens once booked. The brochure stays reachable by its own link, as today. | Can choose and change |
 | Booked | Everything | Read-only: the chosen package only |
 | Closed | Nothing: sign-in finds no wedding (`is_member`, `is_member_of_client` and `my_weddings` exclude closed) | — |
 
