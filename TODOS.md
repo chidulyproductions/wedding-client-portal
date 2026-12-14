@@ -22,3 +22,9 @@ Retire the Supabase `load-selections` / `save-selection` Edge Functions once no 
 
 - A couple with the brochure open during a rename keeps saving under the old key, which is open to anyone afterwards. Would need a key-alias table that `key_is_open` checks.
 - The old key now comes from the stored `clients.client_key` (Postgres `lower()`) rather than the JS `deriveClientKey`. They agree for ordinary names; for unusual letters (e.g. Turkish dotted İ) they might not, and a rename would move no rows. Check if such a name ever appears.
+
+## Storage: Hard Cap Against Parallel Upload Bursts
+**Priority:** P4 | **Effort:** M
+**Deferred because:** only deliberate abuse hits it, and the daily storage-watch run warns at 400 MB.
+
+The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so many uploads fired at once can pass it (see `ERRORS.md`). A hard cap needs a BEFORE INSERT trigger on `storage.objects` (check that hosted Supabase allows it) or uploads through an Edge Function.

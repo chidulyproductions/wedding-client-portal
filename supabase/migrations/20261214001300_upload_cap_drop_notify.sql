@@ -8,9 +8,15 @@ drop function if exists public.notify_dj_on_selection_change();
 --    The public key can upload to any switched-off wedding's folder, so
 --    without a cap one open link could fill the free-tier storage.
 --    A new upload is refused once its wedding's folder holds 150 MB or the
---    whole bucket holds 475 MB. The check counts what is already stored, so a
---    total can pass the line by at most one file (25 MB): 475 + 25 = 500 MB,
---    the budget. The admin is never limited.
+--    whole bucket holds 475 MB, counting what is already stored, so one more
+--    file (25 MB max) can pass the line: 475 + 25 = 500 MB, the budget.
+--    The admin is never limited.
+--    Limit: Storage tests this policy with a dry-run insert that has no size,
+--    then writes the real row as a superuser after the upload, so the policy
+--    only sees finished uploads. Uploads fired at the same moment all pass
+--    (eight parallel 3 MB uploads took a 147 MB folder to 171 MB in local
+--    testing; an advisory lock didn't help). The daily storage-watch run is
+--    the backstop for that kind of deliberate abuse.
 --    The brochure calls this before uploading to show a plain message; the
 --    insert policy below calls it again, which is the real guard.
 create or replace function public.audio_upload_room(p_key text)

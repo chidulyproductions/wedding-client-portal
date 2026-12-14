@@ -1,7 +1,6 @@
 begin;
 select no_plan();
 
--- Keep test writes from reaching the live notify-dj function.
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-0000000000a1', 'chris@test.invalid', now()),

@@ -1,8 +1,7 @@
 begin;
 select no_plan();
 
--- Keep test writes from reaching the live notify-dj function. The audit
--- trigger stays on so its permissions are tested too.
+-- The audit trigger stays on so its permissions are tested too.
 
 -- Fixtures (fake people only). Membership needs a confirmed auth.users row.
 insert into auth.users (id, email, email_confirmed_at) values

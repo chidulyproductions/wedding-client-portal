@@ -3366,7 +3366,11 @@
         const { data: hasRoom, error: roomErr } = await withTimeout(
           sb.rpc('audio_upload_room', { p_key: folder }), 15000);
         if (!roomErr && hasRoom === false) {
-          showAudioStatus(sectionId, 'Upload space is full — contact Chris', true);
+          // Replacing an edit uploads the new file before deleting the old one,
+          // so near the limit the couple has to remove the current edit first.
+          showAudioStatus(sectionId, audioUrls[sectionId]
+            ? 'Upload space is full — remove the current edit first, or contact Chris'
+            : 'Upload space is full — contact Chris', true);
           return;
         }
       } catch (e) { console.log('Upload room check failed:', e); }
