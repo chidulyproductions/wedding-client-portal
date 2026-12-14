@@ -12,12 +12,6 @@ Bring admin.html into the same aesthetic family as the redesigned client portal.
 
 Done 2026-12-12: `netlify/` is deleted from the repo, the Netlify site `clinquant-starlight-9bcdfa` serves only a static "moved" page with no functions, its `SUPABASE_SECRET_KEY` is removed and builds are stopped. What's left is the site itself, kept so the old deploy (666e2e3) can be restored. Delete it in the Netlify dashboard once the Cloudflare site has run cleanly for a while.
 
-## Admin: Per-Client Uploaded Audio Listing
-**Priority:** P3 | **Effort:** S
-**Depends on:** nothing (custom audio upload has shipped)
-
-Add an "Uploaded audio" list to each client in admin.html — every section with an `audio_url`, labelled by moment, with download links — so every custom edit for one wedding can be pulled in one pass instead of scrolling the client portal. Deferred from the custom-audio-upload design (2026-08-05); portal-level download was enough to ship.
-
 ## Storage: Scope or Cap client-audio Uploads
 **Priority:** P3 | **Effort:** S–M
 **Depends on:** nothing
