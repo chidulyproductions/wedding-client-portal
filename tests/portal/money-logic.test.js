@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  balanceAmount, formatUSD, lineAmount, moneyCardLine, nextDue, orderLines,
+  balanceAmount, formatUSD, lineAmount, markPaidChanges, moneyCardLine, nextDue, orderLines,
   paymentPayload, safeHttpsUrl, shortDate,
 } from "../../assets/portal/money-logic.js";
 
@@ -18,10 +18,18 @@ Deno.test("formatUSD", () => {
 
 Deno.test("shortDate", () => assertEquals(shortDate("2027-01-10"), "Jan 10"));
 
-Deno.test("balance: total + extras - paid deposit and extras", () => {
-  assertEquals(balanceAmount(lines, 5000), 2700); // 5000 + 200 - 2500
-  const paidExtra = lines.map((l) => l.id === "x" ? { ...l, paid_on: "2027-02-01" } : l);
-  assertEquals(balanceAmount(paidExtra, 5000), 2500);
+Deno.test("balance: package total minus deposits, paid or not; extras are their own charges", () => {
+  assertEquals(balanceAmount(lines, 5000), 2500);
+  const unpaid = lines.map((l) => ({ ...l, paid_on: null }));
+  assertEquals(balanceAmount(unpaid, 5000), 2500); // never $7,500 owed on a $5,000 package
+  // the lines always add up to what is owed: total + extras
+  const sum = lines.reduce((s, l) => s + lineAmount(l, lines, 5000), 0);
+  assertEquals(sum, 5200);
+});
+
+Deno.test("balance never shows below zero", () => {
+  const big = [{ kind: "deposit", amount: 6000, paid_on: "2027-01-01" }, { kind: "balance", amount: null }];
+  assertEquals(balanceAmount(big, 5000), 0);
 });
 
 Deno.test("balance: override wins, no package and no override is null", () => {
@@ -32,7 +40,7 @@ Deno.test("balance: override wins, no package and no override is null", () => {
 
 Deno.test("lineAmount uses the balance rule only for balance lines", () => {
   assertEquals(lineAmount(lines[0], lines, 5000), 2500);
-  assertEquals(lineAmount(lines[2], lines, 5000), 2700);
+  assertEquals(lineAmount(lines[2], lines, 5000), 2500);
 });
 
 Deno.test("orderLines: by due date, the balance always last", () => {
@@ -56,6 +64,8 @@ Deno.test("moneyCardLine", () => {
   assertEquals(moneyCardLine([], 5000), null);
   assertEquals(moneyCardLine(lines, 5000), "Uplights $200.00 due Mar 1");
   assertEquals(moneyCardLine(lines.map((l) => ({ ...l, paid_on: "2027-01-01" })), 5000), "Everything's paid");
+  // a paid deposit with no balance line yet is not "everything"
+  assertEquals(moneyCardLine([lines[0]], 5000), "Deposit paid");
   const noDates = [{ kind: "extra", label: "Tip", amount: 50, due_date: null, paid_on: null, sort: 0 }];
   assertEquals(moneyCardLine(noDates, 5000), null);
   const balanceUnknown = [{ kind: "balance", label: "Balance", amount: null, due_date: "2027-09-28", paid_on: null, sort: 0 }];
@@ -77,4 +87,11 @@ Deno.test("paymentPayload", () => {
   assertEquals(paymentPayload({ kind: "extra", label: "", amount: "5", due: "", wave: "", paid: "", note: "" }).ok, false);
   assertEquals(paymentPayload({ kind: "extra", label: "x", amount: "5", due: "", wave: "http://x", paid: "", note: "" }).ok, false);
   assertEquals(paymentPayload({ kind: "extra", label: "x", amount: "-5", due: "", wave: "", paid: "", note: "" }).ok, false);
+});
+
+Deno.test("marking a blank balance paid freezes the amount it showed", () => {
+  assertEquals(markPaidChanges(lines[2], lines, 5000, "2027-09-20"), { paid_on: "2027-09-20", amount: 2500 });
+  assertEquals(markPaidChanges(lines[0], lines, 5000, "2027-01-02"), { paid_on: "2027-01-02" });
+  // no package chosen: nothing to freeze, so the amount stays blank
+  assertEquals(markPaidChanges(lines[2], lines, null, "2027-09-20"), { paid_on: "2027-09-20" });
 });

@@ -2,7 +2,9 @@
 
 -- ── 1. Stages ───────────────────────────────────────────────────────────────
 -- Added with default 'booked' so every existing wedding keeps showing what it
--- shows today; new weddings then start 'quoted'.
+-- shows today; new weddings then start 'quoted'. Keep these two statements in
+-- this order: swapped, every live wedding would become 'quoted' and lose its
+-- music and to-dos. (pgTAP can't see a backfill; it is checked live after the push.)
 alter table public.clients add column if not exists stage text not null default 'booked';
 alter table public.clients add constraint clients_stage_check check (stage in ('quoted', 'booked', 'closed'));
 alter table public.clients alter column stage set default 'quoted';
@@ -85,8 +87,12 @@ create table public.estimates (
 );
 create index estimates_client_idx on public.estimates (client_id);
 
+-- The pick must be one of this wedding's own estimates, even when set by hand:
+-- the key covers (estimate, wedding). Deleting the estimate clears only the pick.
+alter table public.estimates add constraint estimates_id_client_key unique (id, client_id);
 alter table public.clients add constraint clients_chosen_estimate_fk
-  foreign key (chosen_estimate_id) references public.estimates(id) on delete set null;
+  foreign key (chosen_estimate_id, id) references public.estimates(id, client_id)
+  on delete set null (chosen_estimate_id);
 
 create table public.payments (
   id         uuid primary key default gen_random_uuid(),
@@ -104,6 +110,8 @@ create table public.payments (
   check (kind = 'balance' or amount is not null)
 );
 create index payments_client_idx on public.payments (client_id);
+-- One balance line per wedding: the page works the balance out for "the" balance.
+create unique index payments_one_balance on public.payments (client_id) where kind = 'balance';
 
 alter table public.estimates enable row level security;
 alter table public.payments  enable row level security;
@@ -148,7 +156,8 @@ begin
      -- clock_timestamp, not now(): a changed pick inside one transaction must
      -- still get a new time, or claim_pick_notice would treat it as already noticed.
      set chosen_estimate_id = p_estimate_id, chosen_at = clock_timestamp(), chosen_by = v_name
-   where id = v_client;
+   where id = v_client
+     and stage = 'quoted';  -- re-checked here, so a pick can't land as Chris books the wedding
 end;
 $$;
 

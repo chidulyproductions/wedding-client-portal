@@ -24,11 +24,17 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select is((select count(*)::int from storage.objects where bucket_id = 'client-docs'), 1, 'member sees only own folder');
 select throws_ok($$ insert into storage.objects (bucket_id, name) values ('client-docs', '00000000-0000-0000-0000-0000000000c1/x.pdf') $$,
   '42501', null, 'member cannot upload');
+-- The Storage API sets this before it deletes; with it on, only the policy stands in the way.
+select set_config('storage.allow_delete_query', 'true', true);
+select is_empty($$ delete from storage.objects where bucket_id = 'client-docs' returning name $$, 'member cannot delete');
+select is_empty($$ update storage.objects set name = name || 'x' where bucket_id = 'client-docs' returning name $$, 'member cannot rename');
 reset role;
 
 set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 select is((select count(*)::int from storage.objects where bucket_id = 'client-docs'), 0, 'anon sees nothing');
+select throws_ok($$ insert into storage.objects (bucket_id, name) values ('client-docs', '00000000-0000-0000-0000-0000000000c1/y.pdf') $$,
+  '42501', null, 'anon cannot upload');
 reset role;
 
 set local role authenticated;
@@ -36,6 +42,14 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select is((select count(*)::int from storage.objects where bucket_id = 'client-docs'), 3, 'admin sees everything');
 select lives_ok($$ insert into storage.objects (bucket_id, name) values ('client-docs', '00000000-0000-0000-0000-0000000000c2/y.pdf') $$,
   'admin uploads');
+reset role;
+
+select is((select allowed_mime_types from storage.buckets where id = 'client-docs'), array['application/pdf'], 'PDFs only');
+
+update public.clients set stage = 'closed' where id = '00000000-0000-0000-0000-0000000000c1';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","email":"ana@test.invalid","role":"authenticated"}', true);
+select is((select count(*)::int from storage.objects where bucket_id = 'client-docs'), 0, 'closed: no PDFs');
 reset role;
 
 select * from finish();

@@ -65,7 +65,8 @@
     // Tell Chris. The choice is already saved, so a failure here is only logged.
     fetch(`${SUPABASE_URL}/functions/v1/notify-pick`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      // A fresh token: the page may have been open longer than the one it loaded with.
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + ((await sb.auth.getSession()).data.session?.access_token || session.access_token) },
       body: JSON.stringify({ clientId: wedding.client_id }),
     }).catch((err) => console.log("notify-pick failed:", err))
       .finally(() => location.reload());

@@ -2,7 +2,7 @@
 // payment lines. Every database value is rendered with textContent via el().
 
 import { defaultDeposit, estimatePayload, orderEstimates } from "/assets/portal/estimates-logic.js";
-import { formatUSD, lineAmount, orderLines, paymentPayload } from "/assets/portal/money-logic.js";
+import { formatUSD, lineAmount, markPaidChanges, orderLines, paymentPayload } from "/assets/portal/money-logic.js";
 
 const STAGES = [["quoted", "Quoted"], ["booked", "Booked"], ["closed", "Closed"]];
 const KINDS = [["deposit", "Deposit"], ["balance", "Balance"], ["extra", "Extra"]];
@@ -35,7 +35,12 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
     const { error } = await sb.storage.from("client-docs").upload(path, file, { contentType: "application/pdf", upsert: false });
     return error ? { error: error.message } : { path };
   }
-  const removePdf = (path) => path ? sb.storage.from("client-docs").remove([path]) : Promise.resolve();
+  // A failed removal leaves a file the couple can still open, so say so.
+  async function removePdf(path) {
+    if (!path) return;
+    const { error } = await sb.storage.from("client-docs").remove([path]);
+    if (error) say(`The old PDF couldn't be removed (${error.message}). Delete it from the client-docs bucket by hand.`, true);
+  }
 
   const estimateRows = orderEstimates(estimates).map((e) => {
     const row = el("div", { className: "todo-row" });
@@ -50,15 +55,19 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
             refresh();
           })
         : btn("Set as chosen", async () => {
-            const { error } = await sb.from("clients").update({ chosen_estimate_id: e.id, chosen_at: new Date().toISOString(), chosen_by: "Chris" }).eq("id", clientId);
+            // pick_notified_at = chosen_at: Chris's own pick never emails Chris.
+            const now = new Date().toISOString();
+            const { error } = await sb.from("clients").update({ chosen_estimate_id: e.id, chosen_at: now, chosen_by: "Chris", pick_notified_at: now }).eq("id", clientId);
             if (error) return say(error.message, true);
             refresh();
           }),
       btn("Edit", edit),
       btn("Delete", async () => {
-        if (!confirm(`Delete the ${e.label} estimate${e.pdf_path ? " and its PDF" : ""}?`)) return;
+        const warn = chosen ? ` It's the package ${client.name} chose: their pick will be cleared and the balance will show "Amount to come".` : "";
+        if (!confirm(`Delete the ${e.label} estimate${e.pdf_path ? " and its PDF" : ""}?${warn}`)) return;
         const { error } = await sb.from("estimates").delete().eq("id", e.id);
         if (error) return say(error.message, true);
+        if (chosen) await sb.from("clients").update({ chosen_at: null, chosen_by: null }).eq("id", clientId);
         await removePdf(e.pdf_path);
         refresh();
       }),
@@ -129,7 +138,7 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
               const day = prompt("Paid on (YYYY-MM-DD)", new Date().toLocaleDateString("en-CA"));
               if (!day) return;
               if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return say("That date doesn't look right.", true);
-              const { error } = await sb.from("payments").update({ paid_on: day }).eq("id", l.id);
+              const { error } = await sb.from("payments").update(markPaidChanges(l, lines, chosenTotal, day)).eq("id", l.id);
               if (error) return say(error.message, true);
               refresh();
             }),

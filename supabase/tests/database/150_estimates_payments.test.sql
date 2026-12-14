@@ -55,6 +55,30 @@ select throws_ok($$ select public.choose_estimate('00000000-0000-0000-0000-00000
   '42501', null, 'no change once booked');
 reset role;
 
+-- Closed: the couple loses estimates, payments, the pick and the notice.
+update public.clients set stage = 'closed' where id = '00000000-0000-0000-0000-0000000000c1';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","email":"ana@test.invalid","role":"authenticated"}', true);
+select is((select count(*)::int from public.estimates), 0, 'closed: no estimates');
+select is((select count(*)::int from public.payments), 0, 'closed: no payments');
+select throws_ok($$ select public.choose_estimate('00000000-0000-0000-0000-0000000000e2') $$, '42501', null, 'closed: cannot choose');
+select is((select count(*)::int from public.claim_pick_notice('00000000-0000-0000-0000-0000000000c1')), 0, 'closed: no notice');
+reset role;
+select ok(not public.key_is_open('ana---ben-2027-06-05'), 'closing never reopens the legacy link');
+update public.clients set stage = 'booked' where id = '00000000-0000-0000-0000-0000000000c1';
+
+-- The pick must be this wedding's own estimate, even set by hand.
+select throws_ok($$ update public.clients set chosen_estimate_id = '00000000-0000-0000-0000-0000000000e3' where id = '00000000-0000-0000-0000-0000000000c1' $$,
+  '23503', null, 'cannot point a wedding at another wedding''s estimate');
+-- One balance line per wedding.
+insert into public.payments (client_id, kind, label) values ('00000000-0000-0000-0000-0000000000c1', 'balance', 'Balance');
+select throws_ok($$ insert into public.payments (client_id, kind, label) values ('00000000-0000-0000-0000-0000000000c1', 'balance', 'Balance 2') $$,
+  '23505', null, 'only one balance line per wedding');
+-- Deleting the chosen estimate clears only the pick, not the wedding.
+delete from public.estimates where id = (select chosen_estimate_id from public.clients where id = '00000000-0000-0000-0000-0000000000c1');
+select is((select chosen_estimate_id from public.clients where id = '00000000-0000-0000-0000-0000000000c1'), null, 'deleted estimate clears the pick');
+select is((select client_key from public.clients where id = '00000000-0000-0000-0000-0000000000c1'), 'ana---ben-2027-06-05', 'and nothing else');
+
 update public.clients set portal_on = false where id = '00000000-0000-0000-0000-0000000000c1';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","email":"ana@test.invalid","role":"authenticated"}', true);
@@ -70,7 +94,7 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","email":"chris@test.invalid","role":"authenticated"}', true);
-select is((select count(*)::int from public.estimates), 3, 'admin reads all estimates');
+select is((select count(*)::int from public.estimates), 2, 'admin reads all estimates (3, less the one deleted above)');
 select lives_ok($$ update public.payments set paid_on = '2026-12-14' where client_id = '00000000-0000-0000-0000-0000000000c2' $$, 'admin marks paid');
 reset role;
 

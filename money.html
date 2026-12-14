@@ -70,7 +70,7 @@
     amt.textContent = a === null ? "Amount to come" : formatUSD(a);
     row.append(what, amt);
     const link = safeHttpsUrl(l.wave_url);
-    if (!l.paid_on && link) {
+    if (!l.paid_on && link && (a === null || a > 0)) {
       const pay = document.createElement("a"); pay.className = "btn"; pay.textContent = "Pay on Wave";
       pay.href = link; pay.target = "_blank"; pay.rel = "noopener noreferrer";
       row.append(pay);

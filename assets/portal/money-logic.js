@@ -23,15 +23,27 @@ export function shortDate(iso) {
   return new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-// Balance = package total + extras - every paid deposit and extra line,
-// unless Chris typed an amount on the balance line.
+// Balance = package total minus every deposit line, paid or not, unless Chris
+// typed an amount on the balance line. Extras are their own charges, so the
+// lines always add up to what is owed (total + extras) whatever has been paid.
+// Never below zero: an overpayment is Chris's to sort out, not a negative bill.
 export function balanceAmount(lines, chosenTotal) {
   const bal = lines.find((l) => l.kind === "balance");
   if (bal && num(bal.amount) !== null) return num(bal.amount);
   if (num(chosenTotal) === null) return null;
-  const extras = lines.filter((l) => l.kind === "extra").reduce((s, l) => s + num(l.amount), 0);
-  const paid = lines.filter((l) => l.kind !== "balance" && l.paid_on).reduce((s, l) => s + num(l.amount), 0);
-  return round2(num(chosenTotal) + extras - paid);
+  const deposits = lines.filter((l) => l.kind === "deposit").reduce((s, l) => s + num(l.amount), 0);
+  return Math.max(0, round2(num(chosenTotal) - deposits));
+}
+
+// What "Mark paid" writes. A blank balance is frozen at the amount it showed,
+// so a later change (a new deposit line, a re-picked package) can't rewrite a
+// payment that already happened.
+export function markPaidChanges(line, lines, chosenTotal, day) {
+  if (line.kind === "balance" && num(line.amount) === null) {
+    const amount = balanceAmount(lines, chosenTotal);
+    if (amount !== null) return { paid_on: day, amount };
+  }
+  return { paid_on: day };
 }
 
 export function lineAmount(line, lines, chosenTotal) {
@@ -62,7 +74,11 @@ export function moneyCardLine(lines, chosenTotal) {
     const amount = formatUSD(next.amount);
     return `${next.label}${amount ? " " + amount : ""} due ${shortDate(next.due_date)}`;
   }
-  if (lines.every((l) => l.paid_on)) return "Everything's paid";
+  if (lines.every((l) => l.paid_on)) {
+    // Only a paid balance settles everything; otherwise name what was paid.
+    if (lines.some((l) => l.kind === "balance")) return "Everything's paid";
+    return `${orderLines(lines).at(-1).label} paid`;
+  }
   return null;
 }
 

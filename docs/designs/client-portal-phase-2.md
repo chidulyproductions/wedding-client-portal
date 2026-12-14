@@ -75,9 +75,12 @@ Table `payments`: `id`, `client_id`, `kind` (`deposit` / `balance` / `extra`), `
 - **Couple** sees the chosen package (label and total), then each line: label, amount, due
   date, and either **Pay on Wave** (the pasted link) or **Paid** with the date. No package
   chosen yet: the page says so and shows any lines Chris has added.
-- **Balance**, when its amount is blank: chosen package total + extras − every paid deposit
-  and extra line. When Chris types an amount, that wins. No chosen package and no override:
-  the line shows "Amount to come".
+- **Balance**, when its amount is blank: chosen package total − every deposit line, paid or
+  not (never below zero). Extras are their own charges, so the lines always add up to total +
+  extras whatever has been paid. (Changed in review, 2026-12-14: the first rule subtracted
+  only *paid* lines, which double-counted anything still owed.) When Chris types an amount,
+  that wins; marking a blank balance paid freezes the amount it showed. One balance line per
+  wedding. No chosen package and no override: the line shows "Amount to come".
 - The card-fee note repeats the contract's wording: card processing fees are not charged at
   checkout and are added to the final balance invoice, due 7 days before the event.
 - **Admin** adds, edits and deletes lines and marks them paid (a date). Nothing syncs with
