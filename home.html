@@ -20,6 +20,8 @@
   import { requireWedding, signOut } from "/assets/portal/session.js";
   import { countdownLabel, countPickedMoments, daysUntil } from "/assets/portal/moments.js";
   import { groupTodos, openCount } from "/assets/portal/todos-logic.js";
+  import { estimatesCardLine, chosenEstimate } from "/assets/portal/estimates-logic.js";
+  import { moneyCardLine } from "/assets/portal/money-logic.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings } = await requireWedding();
@@ -41,21 +43,36 @@
   }
 
   const cards = document.getElementById("cards");
-  const [todosRes, selRes] = await Promise.all([
-    sb.from("todos").select("*").eq("client_id", wedding.client_id),
-    sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key),
+  // Quoted weddings see only Estimates and Payments; to-dos and music open once booked.
+  const booked = wedding.stage !== "quoted";
+  const none = { data: [], error: null };
+  const [estRes, payRes, todosRes, selRes] = await Promise.all([
+    sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id),
+    sb.from("payments").select("*").eq("client_id", wedding.client_id),
+    booked ? sb.from("todos").select("*").eq("client_id", wedding.client_id) : none,
+    booked ? sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key) : none,
   ]);
+  const qs = w ? `?${w.slice(1)}` : "";
 
   // Cards appear only when they have something in them.
-  if (!todosRes.error && todosRes.data.length) {
-    const open = openCount(groupTodos(todosRes.data, session.user.email));
-    cards.append(card(`/todos?x=1${w}`, "To-dos", open ? `${open} open for you` : "All caught up"));
+  const estLine = estRes.error ? null : estimatesCardLine(estRes.data, wedding.chosen_estimate_id, wedding.stage);
+  if (estLine) cards.append(card(`/estimates${qs}`, "Estimates", estLine));
+  if (!estRes.error && !payRes.error) {
+    const chosen = chosenEstimate(estRes.data, wedding.chosen_estimate_id);
+    const moneyLine = moneyCardLine(payRes.data, chosen ? Number(chosen.total) : null);
+    if (moneyLine) cards.append(card(`/money${qs}`, "Payments", moneyLine));
   }
-  const musicHref = `/music?name=${encodeURIComponent(wedding.name)}&date=${wedding.wedding_date}`;
-  const picked = selRes.error ? null : countPickedMoments(selRes.data);
-  cards.append(card(musicHref, "Music",
-    picked === null ? "Your music program" : picked ? `${picked} moments picked` : "Start picking your songs"));
-  if (todosRes.error || selRes.error) {
+  if (booked) {
+    if (!todosRes.error && todosRes.data.length) {
+      const open = openCount(groupTodos(todosRes.data, session.user.email));
+      cards.append(card(`/todos?x=1${w}`, "To-dos", open ? `${open} open for you` : "All caught up"));
+    }
+    const musicHref = `/music?name=${encodeURIComponent(wedding.name)}&date=${wedding.wedding_date}`;
+    const picked = selRes.error ? null : countPickedMoments(selRes.data);
+    cards.append(card(musicHref, "Music",
+      picked === null ? "Your music program" : picked ? `${picked} moments picked` : "Start picking your songs"));
+  }
+  if (estRes.error || payRes.error || todosRes.error || selRes.error) {
     const p = document.createElement("p"); p.className = "msg error";
     p.textContent = "Some details didn't load. Refresh to try again.";
     cards.append(p);
