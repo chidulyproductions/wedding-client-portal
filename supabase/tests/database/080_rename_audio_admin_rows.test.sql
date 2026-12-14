@@ -2,7 +2,6 @@
 -- and admin-reply / dj-setup-link rows are written by the admin only.
 begin;
 select no_plan();
-alter table public.wedding_selections disable trigger notify_dj_trigger;
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-0000000000a1', 'chris@test.invalid', now()),
@@ -109,6 +108,5 @@ select is((select notes from public.wedding_selections where client_key = 'ed---
   'Edited', 'admin edit landed');
 reset role;
 
-alter table public.wedding_selections enable trigger notify_dj_trigger;
 select * from finish();
 rollback;

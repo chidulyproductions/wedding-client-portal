@@ -1,6 +1,5 @@
 begin;
 select no_plan();
-alter table public.wedding_selections disable trigger notify_dj_trigger;
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-0000000000a1', 'chris@test.invalid', now()),
@@ -88,6 +87,5 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select ok(not is_member('ana---ben-2027-06-05'), 'membership stays closed for the archived wedding');
 reset role;
 
-alter table public.wedding_selections enable trigger notify_dj_trigger;
 select * from finish();
 rollback;

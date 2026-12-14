@@ -1,49 +1,5 @@
 # TODOS
 
-## Client Portal: Admin Dashboard Redesign
-**Priority:** P3 | **Effort:** L
-**Depends on:** nothing (the client-portal aesthetic overhaul has landed)
-
-Bring admin.html into the same aesthetic family as the redesigned client portal. Target audience: other wedding DJs if/when this becomes a product.
-
-## Delete the Retired Netlify Site
-**Priority:** P3 | **Effort:** S (human: ~5 min)
-**Depends on:** Chris deciding the old deploy is no longer needed as a fallback
-
-Done 2026-12-12: `netlify/` is deleted from the repo, the Netlify site `clinquant-starlight-9bcdfa` serves only a static "moved" page with no functions, its `SUPABASE_SECRET_KEY` is removed and builds are stopped. What's left is the site itself, kept so the old deploy (666e2e3) can be restored. Delete it in the Netlify dashboard once the Cloudflare site has run cleanly for a while.
-
-## Storage: Scope or Cap client-audio Uploads
-**Priority:** P3 | **Effort:** S–M
-**Depends on:** nothing
-
-The `client-audio` bucket accepts anon uploads (the anon key is public). Each file is capped at 25 MB, but nothing caps the total against the **500 MB budget** (Chris's call, 2026-11-04). The daily `storage-watch` workflow (2026-11-05) now reports usage and unreferenced files, and fails at 400 MB, so overuse is noticed but not prevented. Remaining options, if abuse ever shows up in that report:
-- scope uploads to a client-key-prefixed path, so abuse can be traced and rate-limited;
-- a hard cap through a storage policy, which needs a migration.
-
-## Client Portal: Couples build their own quote
-**Priority:** P3 | **Effort:** M
-**Depends on:** Client portal phase 2 (Estimates)
-
-Offer the undeployed quote page (`00_Wedding Auto-Invoice App/quote-page/` in the business folder) as an Estimates option inside the portal. Deferred from `docs/designs/client-portal.md` (2026-12-10): phase 2 shows Chris's Wave estimates only.
-
-## Client Portal: Card payments off Wave
-**Priority:** P3 | **Effort:** M
-**Depends on:** Client portal phase 2 (Money)
-
-Replace the "Pay on Wave" links with Stripe or Square checkout that marks payments paid automatically. Deferred 2026-12-10: Chris chose to keep Wave so bookkeeping does not change.
-
-## Client Portal: Planner access
-**Priority:** P4 | **Effort:** S
-**Depends on:** Client portal phase 1
-
-Let a wedding planner be a read-only member of a wedding. Deferred 2026-12-10 as not needed for v1.
-
-## Client Portal: Other client types
-**Priority:** P4 | **Effort:** L
-**Depends on:** Client portal phases 1–3
-
-Extend the portal beyond weddings (corporate, private events). Deferred 2026-12-10: weddings first.
-
 ## Supabase: Move to the Home Server
 **Priority:** P2 | **Effort:** L
 **Depends on:** Chris's home server being ready to host it

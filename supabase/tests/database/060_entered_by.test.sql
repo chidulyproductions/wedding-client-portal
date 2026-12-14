@@ -2,7 +2,6 @@ begin;
 select no_plan();
 
 -- Keep test writes from reaching the live notify-dj function.
-alter table public.wedding_selections disable trigger notify_dj_trigger;
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-0000000000a1', 'chris@test.invalid', now()),
