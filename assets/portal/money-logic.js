@@ -38,9 +38,13 @@ export function lineAmount(line, lines, chosenTotal) {
   return line.kind === "balance" ? balanceAmount(lines, chosenTotal) : num(line.amount);
 }
 
+// The balance settles everything else, so it is always listed last; the rest
+// go by due date (undated last), then by the order Chris added them.
 export function orderLines(lines) {
   return [...lines].sort((a, b) =>
-    (a.sort ?? 0) - (b.sort ?? 0) || String(a.due_date || "9999").localeCompare(String(b.due_date || "9999")));
+    (a.kind === "balance") - (b.kind === "balance") ||
+    String(a.due_date || "9999").localeCompare(String(b.due_date || "9999")) ||
+    (a.sort ?? 0) - (b.sort ?? 0));
 }
 
 export function nextDue(lines, chosenTotal) {

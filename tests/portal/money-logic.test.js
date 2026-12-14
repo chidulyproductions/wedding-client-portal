@@ -35,9 +35,15 @@ Deno.test("lineAmount uses the balance rule only for balance lines", () => {
   assertEquals(lineAmount(lines[2], lines, 5000), 2700);
 });
 
-Deno.test("orderLines by sort, then due date", () => {
+Deno.test("orderLines: by due date, the balance always last", () => {
   const shuffled = [lines[2], lines[0], lines[1]];
   assertEquals(orderLines(shuffled).map((l) => l.id), ["d", "x", "b"]);
+  // an extra added after the balance, due before it, still comes before it
+  const late = [lines[0], { ...lines[2], sort: 2 }, { ...lines[1], sort: 3 }];
+  assertEquals(orderLines(late).map((l) => l.id), ["d", "x", "b"]);
+  // undated lines after dated ones, then by sort
+  const undated = [{ id: "u", kind: "extra", due_date: null, sort: 0 }, lines[0]];
+  assertEquals(orderLines(undated).map((l) => l.id), ["d", "u"]);
 });
 
 Deno.test("nextDue is the earliest unpaid line with a date", () => {
