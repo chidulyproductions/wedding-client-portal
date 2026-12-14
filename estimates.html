@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Estimates · Chi Duly Productions</title>
+  <meta name="robots" content="noindex">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/portal/portal.css">
+  <style>
+    .packages { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 16px; }
+    .package { border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+    .package.chosen { border-color: var(--accent); }
+    .package .total { font-size: 1.6rem; }
+    .package .meta { font-size: .9rem; color: var(--gray); }
+    .package .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+</head>
+<body>
+<main>
+  <div class="topbar"><a id="back" href="/home">← Home</a><button class="btn-quiet" id="out">Sign out</button></div>
+  <h1>Estimates</h1>
+  <p class="sub" id="intro"></p>
+  <div class="packages" id="packages"></div>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+</main>
+<script type="module">
+  import { requireWedding, signOut } from "/assets/portal/session.js";
+  import { SUPABASE_URL } from "/assets/portal/config.js";
+  import { formatUSD } from "/assets/portal/money-logic.js";
+  import { canChoose, visibleEstimates } from "/assets/portal/estimates-logic.js";
+
+  document.getElementById("out").addEventListener("click", signOut);
+  const { sb, session, wedding, weddings } = await requireWedding();
+  const w = weddings.length > 1 ? `?w=${wedding.client_id}` : "";
+  document.getElementById("back").href = "/home" + w;
+  const msg = document.getElementById("msg");
+  const say = (text, isError = false) => { msg.textContent = text; msg.className = "msg" + (isError ? " error" : ""); };
+
+  const { data: estimates, error } = await sb.from("estimates").select("*").eq("client_id", wedding.client_id);
+  if (error) { say("Your estimates didn't load. Refresh to try again.", true); throw error; }
+
+  const choosing = canChoose(wedding.stage);
+  const shown = visibleEstimates(estimates, wedding.stage, wedding.chosen_estimate_id);
+  document.getElementById("intro").textContent = choosing
+    ? (shown.length ? "Compare the packages and choose the one you want. You can change your mind until you're booked." : "Chris hasn't added your estimates yet.")
+    : (shown.length ? "Your package." : "Your package will show here once Chris sets it.");
+
+  async function openPdf(path) {
+    // Open the tab now, inside the click, so a popup blocker allows it.
+    const win = window.open("", "_blank");
+    const { data, error } = await sb.storage.from("client-docs").createSignedUrl(path, 600);
+    if (error || !data?.signedUrl) {
+      if (win) win.close();
+      return say("Couldn't open the PDF, try again.", true);
+    }
+    if (win) { win.opener = null; win.location.href = data.signedUrl; } else location.href = data.signedUrl;
+  }
+
+  async function choose(e, btn) {
+    btn.disabled = true; say("Saving your choice…");
+    const { error } = await sb.rpc("choose_estimate", { p_estimate_id: e.id });
+    if (error) { btn.disabled = false; return say(error.message || "Couldn't save your choice, try again.", true); }
+    // Tell Chris. The choice is already saved, so a failure here is only logged.
+    fetch(`${SUPABASE_URL}/functions/v1/notify-pick`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+      body: JSON.stringify({ clientId: wedding.client_id }),
+    }).catch((err) => console.log("notify-pick failed:", err))
+      .finally(() => location.reload());
+  }
+
+  const box = document.getElementById("packages");
+  for (const e of shown) {
+    const chosen = e.id === wedding.chosen_estimate_id;
+    const card = document.createElement("div"); card.className = "package" + (chosen ? " chosen" : "");
+    const h = document.createElement("h2"); h.textContent = e.label;
+    const total = document.createElement("div"); total.className = "total"; total.textContent = formatUSD(e.total);
+    const dep = document.createElement("div"); dep.className = "meta"; dep.textContent = `Deposit ${formatUSD(e.deposit)}`;
+    const actions = document.createElement("div"); actions.className = "actions";
+    if (e.pdf_path) {
+      const v = document.createElement("button"); v.className = "btn-quiet"; v.textContent = "View PDF";
+      v.addEventListener("click", () => openPdf(e.pdf_path));
+      actions.append(v);
+    }
+    if (chosen) {
+      const c = document.createElement("div"); c.className = "meta";
+      c.textContent = wedding.chosen_by ? `Chosen by ${wedding.chosen_by}` : "Your package";
+      actions.append(c);
+    } else if (choosing) {
+      const b = document.createElement("button"); b.className = "btn"; b.textContent = "Choose this package";
+      b.addEventListener("click", () => choose(e, b));
+      actions.append(b);
+    }
+    card.append(h, total, dep, actions);
+    box.append(card);
+  }
+</script>
+</body>
+</html>
