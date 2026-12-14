@@ -8,8 +8,10 @@
 
 /* The brochure has no topbar: the menu sits in a strip above the page.
    position + z-index: the brochure paints a fixed background layer
-   (body::before) that would otherwise cover a plain block. */
-.portal-nav-strip { position: relative; z-index: 20; background: #1a1818; border-bottom: 1px solid rgba(183, 110, 121, .25); padding: 10px 20px; }
+   (body::before) that would otherwise cover a plain block, and a locked
+   wedding's "selections are finalized" overlay sits at 9999. The menu stays
+   above both so a locked couple can still leave the page. */
+.portal-nav-strip { position: relative; z-index: 10001; background: #1a1818; border-bottom: 1px solid rgba(183, 110, 121, .25); padding: 10px 20px; }
 .portal-nav-strip .portal-nav { max-width: 900px; margin: 0 auto; }
 /* The brochure is dark: light links, champagne for the current page. */
 .portal-nav-strip .portal-nav a { color: #b8aaae; }

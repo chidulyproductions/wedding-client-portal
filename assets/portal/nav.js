@@ -43,13 +43,18 @@ export function renderNav(nav, items) {
   }
 }
 
-// What every portal page calls once it knows the wedding.
-export function mountNav(nav, { wedding, weddings, current }) {
-  if (!nav) return;
-  renderNav(nav, navItems({
+// The menu for a row from my_weddings(). Only someone with more than one
+// wedding needs ?w=; everyone else keeps plain addresses.
+export function navFor({ wedding, weddings, current }) {
+  return navItems({
     stage: wedding.stage,
     current,
     weddingId: weddings.length > 1 ? wedding.client_id : null,
     music: { name: wedding.name, date: wedding.wedding_date },
-  }));
+  });
+}
+
+// What every portal page calls once it knows the wedding.
+export function mountNav(nav, opts) {
+  if (nav) renderNav(nav, navFor(opts));
 }

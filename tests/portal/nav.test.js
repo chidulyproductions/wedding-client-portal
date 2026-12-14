@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { navItems } from "../../assets/portal/nav.js";
+import { navFor, navItems } from "../../assets/portal/nav.js";
 
 const music = { name: "Mike & Clare", date: "2027-07-19" };
 const labels = (items) => items.map((i) => i.label);
@@ -47,4 +47,25 @@ Deno.test("booked but no name or date: no Music link rather than a broken one", 
   assertEquals(labels(navItems({ stage: "booked", current: "home" })), ["Home", "Estimates", "Payments", "To-dos"]);
   assertEquals(labels(navItems({ stage: "booked", current: "home", music: { name: "X" } })),
     ["Home", "Estimates", "Payments", "To-dos"]);
+});
+
+const base = { client_id: "c1", stage: "booked", name: "Ana & Bo", wedding_date: "2027-05-15" };
+
+Deno.test("navFor: one wedding, no ?w=, music from the wedding's own name and date", () => {
+  const items = navFor({ wedding: base, weddings: [base], current: "music" });
+  assertEquals(items.map((i) => i.href), [
+    "/home", "/estimates", "/money", "/todos", "/music?name=Ana%20%26%20Bo&date=2027-05-15",
+  ]);
+  assertEquals(items.find((i) => i.current).label, "Music");
+});
+
+Deno.test("navFor: several weddings carry the current one's id", () => {
+  const other = { ...base, client_id: "c2" };
+  const [home] = navFor({ wedding: base, weddings: [other, base], current: "home" });
+  assertEquals(home.href, "/home?w=c1");
+});
+
+Deno.test("navFor: quoted wedding stays at three links", () => {
+  const q = { ...base, stage: "quoted" };
+  assertEquals(labels(navFor({ wedding: q, weddings: [q], current: "money" })), ["Home", "Estimates", "Payments"]);
 });

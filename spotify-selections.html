@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="/assets/portal/nav.css">
   <script src="portal-helpers.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -2136,12 +2137,8 @@
 
     // The portal menu, in a strip above the brochure. A Home link goes up at
     // once so the page is never a dead end; the rest follows the wedding's
-    // stage once my_weddings answers. The admin is not a member, finds no
-    // wedding there, and keeps Home only.
+    // stage once my_weddings answers.
     async function mountBrochureNav() {
-      const css = document.createElement('link');
-      css.rel = 'stylesheet'; css.href = '/assets/portal/nav.css';
-      document.head.append(css);
       const strip = document.createElement('div'); strip.className = 'portal-nav-strip';
       const nav = document.createElement('nav'); nav.className = 'portal-nav';
       nav.setAttribute('aria-label', 'Your wedding');
@@ -2150,9 +2147,13 @@
       try {
         const { mountNav } = await import('/assets/portal/nav.js');
         const { data, error } = await sb.rpc('my_weddings');
-        if (error || !data) return;
-        const wedding = data.find(w => w.client_key === getClientKey());
-        if (wedding) mountNav(nav, { wedding, weddings: data, current: 'music' });
+        if (error) { console.log('Menu error:', error); return; }
+        const wedding = (data || []).find(w => w.client_key === getClientKey());
+        if (wedding) { mountNav(nav, { wedding, weddings: data, current: 'music' }); return; }
+        // Not a member here: the admin previewing. /home would say "No wedding
+        // here yet", so send them back to the admin page instead.
+        const a = await sb.rpc('is_admin');
+        if (!a.error && a.data === true) { home.href = '/admin'; home.textContent = 'Admin'; }
       } catch (e) { console.log('Menu error:', e); }
     }
 
