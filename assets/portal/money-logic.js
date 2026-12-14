@@ -1,0 +1,110 @@
+// Money page and card arithmetic. Pure, so it can be tested; the database
+// holds the truth and Chris marks lines paid.
+
+export const CARD_FEE_NOTE =
+  "Card processing fees aren't charged at checkout. They're added to the final balance invoice, due 7 days before the event.";
+
+const KINDS = ["deposit", "balance", "extra"];
+
+function num(v) {
+  return v === null || v === undefined || v === "" ? null : Number(v);
+}
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+export function formatUSD(n) {
+  const v = num(n);
+  if (v === null || Number.isNaN(v)) return "";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
+}
+
+export function shortDate(iso) {
+  return new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+// Balance = package total minus every deposit line, paid or not, unless Chris
+// typed an amount on the balance line. Extras are their own charges, so the
+// lines always add up to what is owed (total + extras) whatever has been paid.
+// Never below zero: an overpayment is Chris's to sort out, not a negative bill.
+export function balanceAmount(lines, chosenTotal) {
+  const bal = lines.find((l) => l.kind === "balance");
+  if (bal && num(bal.amount) !== null) return num(bal.amount);
+  if (num(chosenTotal) === null) return null;
+  const deposits = lines.filter((l) => l.kind === "deposit").reduce((s, l) => s + num(l.amount), 0);
+  return Math.max(0, round2(num(chosenTotal) - deposits));
+}
+
+// What "Mark paid" writes. A blank balance is frozen at the amount it showed,
+// so a later change (a new deposit line, a re-picked package) can't rewrite a
+// payment that already happened.
+export function markPaidChanges(line, lines, chosenTotal, day) {
+  if (line.kind === "balance" && num(line.amount) === null) {
+    const amount = balanceAmount(lines, chosenTotal);
+    if (amount !== null) return { paid_on: day, amount };
+  }
+  return { paid_on: day };
+}
+
+export function lineAmount(line, lines, chosenTotal) {
+  return line.kind === "balance" ? balanceAmount(lines, chosenTotal) : num(line.amount);
+}
+
+// The balance settles everything else, so it is always listed last; the rest
+// go by due date (undated last), then by the order Chris added them.
+export function orderLines(lines) {
+  return [...lines].sort((a, b) =>
+    (a.kind === "balance") - (b.kind === "balance") ||
+    String(a.due_date || "9999").localeCompare(String(b.due_date || "9999")) ||
+    (a.sort ?? 0) - (b.sort ?? 0));
+}
+
+export function nextDue(lines, chosenTotal) {
+  const open = lines.filter((l) => !l.paid_on && l.due_date)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date));
+  if (!open.length) return null;
+  const l = open[0];
+  return { label: l.label, amount: lineAmount(l, lines, chosenTotal), due_date: l.due_date };
+}
+
+export function moneyCardLine(lines, chosenTotal) {
+  if (!lines.length) return null;
+  const next = nextDue(lines, chosenTotal);
+  if (next) {
+    const amount = formatUSD(next.amount);
+    return `${next.label}${amount ? " " + amount : ""} due ${shortDate(next.due_date)}`;
+  }
+  if (lines.every((l) => l.paid_on)) {
+    // Only a paid balance settles everything; otherwise name what was paid.
+    if (lines.some((l) => l.kind === "balance")) return "Everything's paid";
+    return `${orderLines(lines).at(-1).label} paid`;
+  }
+  return null;
+}
+
+export function safeHttpsUrl(u) {
+  try {
+    const url = new URL(String(u || ""));
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// Admin form -> payments row. Strings in, typed values out.
+export function paymentPayload({ kind, label, amount, due, wave, paid, note }) {
+  if (!KINDS.includes(kind)) return { ok: false, error: "Pick deposit, balance or extra." };
+  const l = String(label || "").trim();
+  if (!l || l.length > 80) return { ok: false, error: "A label needs 1 to 80 characters." };
+  const a = String(amount ?? "").trim() === "" ? null : Number(amount);
+  if (a === null && kind !== "balance") return { ok: false, error: "Only a balance line can leave the amount blank." };
+  if (a !== null && (Number.isNaN(a) || a < 0)) return { ok: false, error: "The amount must be a number, 0 or more." };
+  const w = String(wave || "").trim();
+  if (w && !safeHttpsUrl(w)) return { ok: false, error: "The Wave link must start with https://" };
+  const n = String(note || "").trim();
+  if (n.length > 500) return { ok: false, error: "The note is too long (500 characters max)." };
+  return { ok: true, row: {
+    kind, label: l, amount: a === null ? null : round2(a),
+    due_date: due || null, wave_url: w || null, paid_on: paid || null, note: n || null,
+  } };
+}

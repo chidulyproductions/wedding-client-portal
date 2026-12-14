@@ -40,6 +40,14 @@
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings } = await requireWedding();
   if (weddings.length > 1) document.getElementById("back").href = `/home?w=${wedding.client_id}`;
+  if (wedding.stage === "quoted") {
+    const main = document.querySelector("main");
+    const top = main.querySelector(".topbar");
+    const h = document.createElement("h1"); h.textContent = "To-dos";
+    const p = document.createElement("p"); p.textContent = "Your to-do list opens once your wedding is booked.";
+    main.replaceChildren(top, h, p);
+    await new Promise(() => {});  // stop here without a console error, like session.js never()
+  }
   const msg = document.getElementById("msg");
   const fail = (text) => { msg.className = "msg error"; msg.textContent = text; };
   // A later success clears an earlier failure, so a stale error never lingers.

@@ -28,3 +28,12 @@ Retire the Supabase `load-selections` / `save-selection` Edge Functions once no 
 **Deferred because:** only deliberate abuse hits it, and the daily storage-watch run warns at 400 MB.
 
 The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so many uploads fired at once can pass it (see `ERRORS.md`). A hard cap needs a BEFORE INSERT trigger on `storage.objects` (check that hosted Supabase allows it) or uploads through an Edge Function.
+
+## Phase 2 Review Leftovers (2026-12-14)
+**Priority:** P4 | **Effort:** S each
+**Deferred because:** each needs an invited couple acting oddly, or only costs storage; none shows a couple wrong data.
+
+- **Purged clients keep their estimate PDFs.** `admin-delete-client` (purge) deletes the client row but not `client-docs/<client id>/`. No couple can reach the folder afterwards, so it only uses storage. Remove the folder in the purge step.
+- **A lost pick email isn't resent.** `claim_pick_notice` marks the pick noticed before Resend is called; if the send fails, Chris gets no email for that pick (he still sees it in the admin panel). Fix: undo the mark when the send fails.
+- **Flip-flopping picks send one email each.** A quoted couple switching back and forth between two packages emails Chris every time. A cooldown would hide a real last-minute change, so none was added.
+- **"Quoted" hides Music and To-dos on the page only.** By design (spec, 2026-12-14): a quoted couple can still open `/music` by its own link. New clients start quoted, so set the stage to Booked when adding a couple who has already booked.
