@@ -26,16 +26,6 @@ The `client-audio` bucket accepts anon uploads (the anon key is public). Each fi
 - scope uploads to a client-key-prefixed path, so abuse can be traced and rate-limited;
 - a hard cap through a storage policy, which needs a migration.
 
-## Decide whether this repo should stay public
-**Priority:** P2 | **Effort:** S
-**Deferred because:** found 2026-10-08; a policy call for Chris.
-
-The repo is public, so anyone can read the code and `CLAUDE.md`, which documents the security
-model (old links stay open until a wedding is switched on; anon uploads to a switched-off
-wedding's folder). Hosting no longer depends on it: Cloudflare Pages serves only what
-`scripts/build.sh` copies, and Cloudflare builds from a private repo for free. Making it private
-would only need the legacy GitHub Pages redirect (`pages-redirect.yml`) retired or kept on a paid plan.
-
 ## Client Portal: Couples build their own quote
 **Priority:** P3 | **Effort:** M
 **Depends on:** Client portal phase 2 (Estimates)

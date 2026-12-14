@@ -146,6 +146,8 @@ wrong, compare the fixture with a real row from Supabase (see `ERRORS.md`).
 ## Tracking
 
 - Deferred work: `TODOS.md`. Failed approaches and their fixes: `ERRORS.md`.
-- This repo is **public**. Cloudflare serves only what `scripts/build.sh` copies, but anyone can read
-  the repo, this file included. Keep secrets out of it, and remember that the notes above about
-  RLS and the upload bucket are readable by anyone.
+- This repo is **public**, and stays public (Chris's call, 2026-12-13). Cloudflare serves only what
+  `scripts/build.sh` copies, but anyone can read the repo, this file included. Music picks and the
+  blank contract template are not sensitive. **Never commit** secrets, filled contracts, payment
+  details (amounts per couple, Wave invoice links) or signatures: those live only in the database
+  behind sign-in. Production dumps go in `_backups/`, which git ignores.
