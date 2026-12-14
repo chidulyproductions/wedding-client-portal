@@ -64,15 +64,11 @@ Build a scheduled job (GitHub Actions cron or pg_cron) that calls one Edge Funct
 - Never let an anon-callable function email text taken from its request. Read the data from the database instead, and escape it in the email.
 - Run `create extension if not exists pg_net with schema extensions;` if anything still calls pg_net in production.
 
-## Client Portal Phase 1: Deferred Review Items
-**Priority:** P2 | **Effort:** S each
-**Deferred because:** found by the phase 1 reviews (2026-12-12). The rest of this list was fixed in the 2026-12-13 batch.
+## Retire the Legacy load-selections / save-selection Functions
+**Priority:** P3 | **Effort:** S
+**Depends on:** every wedding being switched on (or past), so nothing uses the old `?name&date` path
 
-- The public sign-in page can trigger sign-in emails to a known client's address (rate-limited, but it spends Google Workspace SMTP quota). Consider Turnstile. **Chris's call.**
-- SRI guard in `scripts/test.sh` would miss an extra unpinned `supabase-js@2/...` tag on a page that also has a pinned one.
-- To-dos page: an edit can't change the due date (feature).
-- Database: seeded due dates are static; no seeding when a client is inserted with `portal_on = true`; `member_display_name` grants; `is_admin()` not wrapped in `(select …)` in policies (performance only); pgTAP gaps (060 has no UPDATE path; all 11 files passed 2026-12-13); `client_key` is not unique.
-- Retire the Supabase `load-selections` / `save-selection` Edge Functions once no wedding uses the legacy path.
+Retire the Supabase `load-selections` / `save-selection` Edge Functions once no wedding uses the legacy path. The rest of the phase 1 deferred review list was done or closed on 2026-12-13 (Turnstile and the `is_admin()` policy speed-up closed by Chris: no real risk or gain at this size).
 
 ## Rename Follow-ups (from the atomic-rename review, 2026-12-13)
 **Priority:** P3 | **Effort:** S each

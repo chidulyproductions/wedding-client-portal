@@ -827,7 +827,10 @@
       });
 
       if (dbError) {
-        msgEl.textContent = 'Error: ' + dbError.message;
+        // 23505: the unique rule on active weddings' keys (same names and date).
+        msgEl.textContent = dbError.code === '23505'
+          ? 'A wedding with these names and this date already exists.'
+          : 'Error: ' + dbError.message;
         msgEl.className = 'form-msg error';
       } else {
         msgEl.textContent = `✓ Client created. Use "Send Link" when ready to invite them.`;

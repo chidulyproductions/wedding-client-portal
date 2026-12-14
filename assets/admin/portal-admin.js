@@ -2,6 +2,8 @@
 // venue, the wedding's to-dos (including private ones), and the template.
 // Every user-entered string is rendered with textContent.
 
+import { editPayload } from "/assets/portal/todos-logic.js";
+
 const sb = window.__adminSb;
 const dlg = () => document.getElementById("portal-dialog");
 
@@ -116,20 +118,45 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
   } } });
 
   // To-dos (all, including private)
-  const todoRows = (todos || []).map((t) => el("div", { className: "todo-row" },
-    el("input", { type: "checkbox", checked: !!t.done_at, on: { change: async (e) => {
-      const { error } = await sb.rpc("admin_todo_set_done", { p_id: t.id, p_done: e.target.checked });
-      if (error) status.replaceChildren(note(error.message, true));
-      refresh();
-    } } }),
-    el("span", { textContent: ` [${t.owner === "chris" ? "Chris" : "Couple"}${t.private ? ", private" : ""}] ${t.body}${t.due_date ? " · " + t.due_date : ""}${t.done_by ? " · done by " + t.done_by : ""}` }),
-    el("button", { className: "action-btn", textContent: "Delete", on: { click: async () => {
-      if (!confirm("Delete this to-do?")) return;
-      const { error } = await sb.rpc("admin_todo_delete", { p_id: t.id });
-      if (error) return status.replaceChildren(note(error.message, true));
-      refresh();
-    } } }),
-  ));
+  const todoRows = (todos || []).map((t) => {
+    const row = el("div", { className: "todo-row" });
+    const view = () => row.replaceChildren(
+      el("input", { type: "checkbox", checked: !!t.done_at, on: { change: async (e) => {
+        const { error } = await sb.rpc("admin_todo_set_done", { p_id: t.id, p_done: e.target.checked });
+        if (error) status.replaceChildren(note(error.message, true));
+        refresh();
+      } } }),
+      el("span", { textContent: ` [${t.owner === "chris" ? "Chris" : "Couple"}${t.private ? ", private" : ""}] ${t.body}${t.due_date ? " · " + t.due_date : ""}${t.done_by ? " · done by " + t.done_by : ""}` }),
+      el("button", { className: "action-btn", textContent: "Edit", on: { click: edit } }),
+      el("button", { className: "action-btn", textContent: "Delete", on: { click: async () => {
+        if (!confirm("Delete this to-do?")) return;
+        const { error } = await sb.rpc("admin_todo_delete", { p_id: t.id });
+        if (error) return status.replaceChildren(note(error.message, true));
+        refresh();
+      } } }),
+    );
+    // Text and due date only; owner and private stay as they are.
+    function edit() {
+      const eBody = el("input", { type: "text", maxLength: 500, value: t.body });
+      const eDue = el("input", { type: "date", value: t.due_date || "" });
+      row.replaceChildren(eBody, eDue,
+        el("button", { className: "action-btn", textContent: "Save", on: { click: async (e) => {
+          const p = editPayload(eBody.value, eDue.value);
+          if (!p.ok) return status.replaceChildren(note(p.error, true));
+          e.target.disabled = true;
+          const { error } = await sb.rpc("admin_todo_upsert", {
+            p_id: t.id, p_client_id: clientId, p_owner: t.owner, p_body: p.body,
+            p_due: p.due, p_private: t.private });
+          if (error) { e.target.disabled = false; return status.replaceChildren(note(error.message, true)); }
+          refresh();
+        } } }),
+        el("button", { className: "action-btn", textContent: "Cancel", on: { click: view } }),
+      );
+      eBody.focus();
+    }
+    view();
+    return row;
+  });
   const tBody = el("input", { type: "text", placeholder: "New to-do" });
   const tOwner = el("select", {}, el("option", { value: "chris", textContent: "Chris" }), el("option", { value: "couple", textContent: "Couple" }));
   const tPrivate = el("input", { type: "checkbox" });

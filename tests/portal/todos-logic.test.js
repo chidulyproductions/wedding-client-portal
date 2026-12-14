@@ -42,3 +42,13 @@ Deno.test("isOverdue is decided by the date, not the label text", () => {
   assertEquals(isOverdue("2027-01-10", today), false);
   assertEquals(isOverdue(null, today), false);
 });
+
+Deno.test("editPayload trims, turns an empty date into null, and rejects blank or long text", async () => {
+  const { editPayload } = await import("../../assets/portal/todos-logic.js");
+  assertEquals(editPayload("  Send timeline  ", "2027-05-20"), { ok: true, body: "Send timeline", due: "2027-05-20" });
+  assertEquals(editPayload("Send timeline", ""), { ok: true, body: "Send timeline", due: null });
+  assertEquals(editPayload("   ", "2027-05-20").ok, false);
+  assertEquals(editPayload("x".repeat(501), null).ok, false);
+  assertEquals(editPayload("x".repeat(500), null).ok, true);
+  assertEquals(editPayload("Send timeline", "not-a-date").ok, false);
+});
