@@ -1,23 +1,17 @@
 /* The portal menu (assets/portal/nav.js). Loaded by the portal pages and by the
-   music brochure in portal mode, so every rule is scoped to .portal-nav and the
-   colours fall back for the brochure, which defines its own variables. */
+   music page in portal mode, so every rule is scoped to .portal-nav, with
+   colour fallbacks. */
 .portal-nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-family: 'Raleway', system-ui, sans-serif; font-size: .95rem; }
 .portal-nav a { color: var(--gray, #7a7275); text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; }
 .portal-nav a:hover, .portal-nav a:focus-visible { color: var(--text, #1a1218); }
 .portal-nav a[aria-current="page"] { color: var(--text, #1a1218); border-bottom-color: var(--accent, #a07840); }
 
-/* The brochure has no topbar: the menu sits in a strip above the page.
-   position + z-index: the brochure paints a fixed background layer
-   (body::before) that would otherwise cover a plain block, and a locked
-   wedding's "selections are finalized" overlay sits at 9999. The menu stays
-   above both so a locked couple can still leave the page. */
-.portal-nav-strip { position: relative; z-index: 10001; background: #1a1818; border-bottom: 1px solid rgba(183, 110, 121, .25); padding: 10px 20px; }
-.portal-nav-strip .portal-nav { max-width: 900px; margin: 0 auto; }
-/* The brochure is dark: light links, champagne for the current page. */
-.portal-nav-strip .portal-nav a { color: #b8aaae; }
-.portal-nav-strip .portal-nav a:hover, .portal-nav-strip .portal-nav a:focus-visible,
-.portal-nav-strip .portal-nav a[aria-current="page"] { color: #f7e7ce; }
-.portal-nav-strip .portal-nav a[aria-current="page"] { border-bottom-color: #b76e79; }
+/* The music page has no topbar: the menu sits in a strip above the page,
+   lined up with its 640px column. position + z-index keep it above a locked
+   wedding's "selections are finalized" overlay (z-index 9999), so a locked
+   couple can still leave the page. */
+.portal-nav-strip { position: relative; z-index: 10001; background: var(--background, #f5f0ea); border-bottom: 1px solid var(--border, #ddd8d2); padding: 10px 20px; }
+.portal-nav-strip .portal-nav { max-width: 600px; margin: 0 auto; }
 
 /* On a phone the menu takes its own line under Sign out. Last, so it wins. */
 @media (max-width: 560px) {
@@ -26,7 +20,6 @@
   .portal-nav-strip { padding: 10px 16px; }
   .portal-nav-strip .portal-nav { gap: 4px 14px; }
 }
-/* Admin preview on the brochure: the note lines up under the menu, and its
-   link is champagne, not the browser's default purple on this dark strip. */
-.portal-nav-strip .portal-nav-note { display: block; max-width: 900px; margin: 4px auto 0; font-family: 'Raleway', system-ui, sans-serif; font-size: .8rem; color: #b8aaae; }
-.portal-nav-strip .portal-nav-note a { color: #f7e7ce; }
+/* Admin preview on the music page: the note lines up under the menu. */
+.portal-nav-strip .portal-nav-note { display: block; max-width: 600px; margin: 4px auto 0; font-family: 'Raleway', system-ui, sans-serif; font-size: .8rem; color: var(--gray, #7a7275); }
+.portal-nav-strip .portal-nav-note a { color: var(--accent, #a07840); }
