@@ -94,7 +94,7 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
 
   // Members
   const memberRows = (members || []).map((m) => el("div", { className: "member-row" },
-    el("span", { textContent: `${m.display_name} <${m.email}>` }),
+    el("span", { textContent: `${m.display_name} <${m.email}>${m.role === "planner" ? " · planner" : ""}` }),
     el("span", { textContent: m.invited_at ? `  invited ${new Date(m.invited_at).toLocaleDateString()}` : "  not invited" }),
     el("button", { className: "action-btn", textContent: m.invited_at ? "Resend" : "Invite", disabled: !client.portal_on,
       title: client.portal_on ? "" : "Switch the portal on first",
@@ -113,11 +113,16 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
   ));
   const newName = el("input", { type: "text", placeholder: "Name (e.g. Ana)" });
   const newEmail = el("input", { type: "email", placeholder: "email@example.com" });
+  // A planner sees only Home and the Setup Plan, never estimates, payments,
+  // to-dos or music (the database enforces it).
+  const newRole = el("select", { title: "Couple sees everything; planner sees only the Setup Plan" },
+    el("option", { value: "couple", textContent: "Couple" }),
+    el("option", { value: "planner", textContent: "Planner (Setup Plan only)" }));
   const addMember = el("button", { className: "action-btn", textContent: "Add person", on: { click: async () => {
     const email = newEmail.value.trim().toLowerCase();
     const name = newName.value.trim();
     if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return status.replaceChildren(note("Name and a valid email, please", true));
-    const { error } = await sb.from("client_members").insert({ client_id: clientId, email, display_name: name });
+    const { error } = await sb.from("client_members").insert({ client_id: clientId, email, display_name: name, role: newRole.value });
     if (error) return status.replaceChildren(note(error.message, true));
     refresh();
   } } });
@@ -180,7 +185,7 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
     el("h2", { textContent: `${client.name} · portal ${client.portal_on ? "ON" : "off"}` }), sw,
     el("h3", { textContent: "Venue" }), venue, saveVenue,
     ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], status, refresh }),
-    el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, addMember,
+    el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, newRole, addMember,
     el("h3", { textContent: "To-dos" }), ...todoRows,
     el("div", {}, tBody, tOwner, el("label", {}, tPrivate, " private"), tDue, addTodo),
     status,

@@ -75,7 +75,7 @@ Deno.test("previewWedding gives a clients row the my_weddings shape", () => {
     locked: null, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana",
     email: "secret@x.test", portal_on: false };
   assertEquals(previewWedding(row), { client_id: "c9", client_key: "k", name: "Ana & Bo", wedding_date: "2027-05-15",
-    venue: "V", locked: false, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana" });
+    venue: "V", locked: false, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana", role: "couple" });
 });
 
 Deno.test("previewDecision: admin previews, others skip, errors are reported", () => {
@@ -91,4 +91,5 @@ Deno.test("previewLabel says when the couple can't actually see this portal", ()
   assertEquals(previewLabel({ ...on, portal_on: false }), "Preview of Ana & Bo's portal (read-only · portal switched off)");
   assertEquals(previewLabel({ ...on, stage: "closed" }), "Preview of Ana & Bo's portal (read-only · closed)");
   assertEquals(previewLabel({ ...on, deleted_at: "2026-01-01" }), "Preview of Ana & Bo's portal (read-only · archived)");
+  assertEquals(previewLabel(on, true), "Preview of Ana & Bo's portal (your changes here are saved)", "the Setup page, where Chris edits");
 });

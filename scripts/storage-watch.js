@@ -4,7 +4,10 @@
  *
  * Reports how full the `client-audio` bucket is against its 500 MB budget
  * (Chris's call, 2026-11-04) and how much of it no wedding_selections row
- * points at. Run daily by .github/workflows/storage-watch.yml.
+ * points at. Also the Setup Plan's `setup-files` bucket against its 400 MB
+ * (the rest of the free plan's 1 GB; setup_upload_room() refuses uploads
+ * past it), from setup_files_usage(). Run daily by
+ * .github/workflows/storage-watch.yml.
  *
  * Exit code: 0 under the warning line, 1 at or over it. A failed scheduled run
  * is what makes GitHub send the notification email.
@@ -25,6 +28,8 @@ const MB = 1024 * 1024;
 const BUDGET_BYTES = 500 * MB;
 const WARN_BYTES = 400 * MB;   // 80% of budget: room to clean up before it fills
 const PAGE = 1000;
+const SETUP_BUDGET_BYTES = 400 * MB;
+const SETUP_WARN_BYTES = 320 * MB;
 
 // ── Pure logic (tested in tests/storage-watch.test.js) ──
 
@@ -43,10 +48,23 @@ function summarize(objects, referencedNames) {
 }
 
 // 'ok' | 'warn' | 'over'. 'warn' and 'over' both fail the run.
-function level(totalBytes) {
-  if (totalBytes >= BUDGET_BYTES) return 'over';
-  if (totalBytes >= WARN_BYTES) return 'warn';
+function level(totalBytes, budget = BUDGET_BYTES, warn = WARN_BYTES) {
+  if (totalBytes >= budget) return 'over';
+  if (totalBytes >= warn) return 'warn';
   return 'ok';
+}
+
+// The setup-files lines: totals only (its files are private, so names stay out of the log).
+function setupReport(t) {
+  const pct = Math.round(100 * t.totalBytes / SETUP_BUDGET_BYTES);
+  const lines = [
+    `setup-files: ${formatMB(t.totalBytes)} of ${formatMB(SETUP_BUDGET_BYTES)} (${pct}%), ${t.count} file(s).`,
+    `Not referenced by any floorplan or photo: ${t.unreferencedCount} file(s), ${formatMB(t.unreferencedBytes)}.`,
+  ];
+  const l = level(t.totalBytes, SETUP_BUDGET_BYTES, SETUP_WARN_BYTES);
+  if (l === 'over') lines.push('FULL. Uploads to the Setup page are refused until files are deleted.');
+  else if (l === 'warn') lines.push(`Past the ${formatMB(SETUP_WARN_BYTES)} warning line.`);
+  return lines.join('\n');
 }
 
 // Object name inside the bucket for a stored audio_url, or null if the URL is
@@ -119,9 +137,9 @@ async function referencedObjectNames(key) {
   return names;
 }
 
-// Exact totals across the whole bucket (counts and sizes, no names).
-async function usageTotals(key) {
-  const rows = await api('/rest/v1/rpc/client_audio_usage', key, { method: 'POST', body: '{}' });
+// Exact totals across a whole bucket (counts and sizes, no names).
+async function usageTotals(key, fn = 'client_audio_usage') {
+  const rows = await api('/rest/v1/rpc/' + fn, key, { method: 'POST', body: '{}' });
   const r = Array.isArray(rows) ? rows[0] : rows;
   return {
     count: Number(r.object_count), totalBytes: Number(r.total_bytes),
@@ -143,22 +161,28 @@ function withTotals(visible, totals) {
 async function main() {
   const key = process.env.SUPABASE_ANON_KEY;
   if (!key) { console.error('SUPABASE_ANON_KEY is not set.'); process.exit(2); }
-  const [objects, refs, totals] = await Promise.all([listObjects(key), referencedObjectNames(key), usageTotals(key)]);
+  const [objects, refs, totals, setup] = await Promise.all([
+    listObjects(key), referencedObjectNames(key), usageTotals(key), usageTotals(key, 'setup_files_usage')]);
   const summary = withTotals(summarize(objects, refs), totals);
-  const text = report(summary);
+  const text = report(summary) + '\n\n' + setupReport(setup);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) {
     require('fs').appendFileSync(process.env.GITHUB_STEP_SUMMARY, '```\n' + text + '\n```\n');
   }
   const l = level(summary.totalBytes);
+  const ls = level(setup.totalBytes, SETUP_BUDGET_BYTES, SETUP_WARN_BYTES);
   if (l !== 'ok') {
     console.log(`::error::client-audio is at ${formatMB(summary.totalBytes)} (${l === 'over' ? 'over the' : 'near the'} ${formatMB(BUDGET_BYTES)} budget)`);
-    process.exit(1);
   }
+  if (ls !== 'ok') {
+    console.log(`::error::setup-files is at ${formatMB(setup.totalBytes)} (${ls === 'over' ? 'full at' : 'near'} ${formatMB(SETUP_BUDGET_BYTES)})`);
+  }
+  if (l !== 'ok' || ls !== 'ok') process.exit(1);
 }
 
 if (require.main === module) {
   main().catch(err => { console.error(err.message || err); process.exit(2); });
 }
 
-module.exports = { withTotals, summarize, level, objectNameFromUrl, report, formatMB, BUDGET_BYTES, WARN_BYTES, MB };
+module.exports = { withTotals, summarize, level, objectNameFromUrl, report, setupReport, formatMB, BUDGET_BYTES, WARN_BYTES,
+  SETUP_BUDGET_BYTES, SETUP_WARN_BYTES, MB };

@@ -27,13 +27,21 @@ for (const page of pages) {
 (function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
-    if (e.isDirectory()) walk(f);
+    // Vendored libraries (assets/vendor) are third-party builds with their own
+    // dynamic imports; only our own code is checked.
+    if (e.isDirectory()) { if (path.relative(dist, f) !== path.join("assets", "vendor")) walk(f); }
     else if (f.endsWith(".js")) {
       const js = fs.readFileSync(f, "utf8");
       for (const m of js.matchAll(/\bimport\s*(?:[^'"()]*?\bfrom\s*)?\(?\s*["']([^"']+)["']/g)) check(m[1], f);
     }
   }
 })(path.join(dist, "assets"));
+
+// setup.html hands these to pdf.js by folder, which no regex above can see.
+for (const f of ["pdf.worker.min.js", "wasm/jbig2.wasm", "wasm/openjpeg.wasm", "wasm/qcms_bg.wasm",
+  "standard_fonts/FoxitSerif.pfb", "cmaps/LICENSE", "iccs/CGATS001Compat-v2-micro.icc"]) {
+  check("/assets/vendor/pdfjs-6.5.438/" + f, path.join(dist, "setup.html"));
+}
 
 if (missing.length) {
   console.error("dist/ is missing files that served pages reference:\n  " + missing.join("\n  "));

@@ -4,7 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const PAGES = ["index.html", "home.html", "todos.html", "estimates.html", "money.html", "admin.html", "spotify-selections.html"];
+const PAGES = ["index.html", "home.html", "todos.html", "estimates.html", "money.html", "setup.html", "admin.html", "spotify-selections.html"];
 const PINNED = /^<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js@\d+\.\d+\.\d+\/[^"]+" integrity="sha384-[^"]+"/;
 
 // Every line that mentions supabase-js must be exactly the pinned tag form.

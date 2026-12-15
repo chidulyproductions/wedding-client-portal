@@ -1,23 +1,34 @@
 // The menu across the top of every signed-in portal page. Links follow the
-// wedding's stage, not what each page holds: a quoted couple sees Estimates and
-// Payments, a booked one also sees To-dos and Music. Anything else (closed, or a
-// stage this code doesn't know yet) gets Home only, so a new stage never
-// exposes a section by accident.
+// wedding's stage and the person's role, not what each page holds: a quoted
+// couple sees Estimates and Payments, a booked one also sees To-dos, Music and
+// Setup; a planner sees only Setup. Anything else (closed, or a stage or role
+// this code doesn't know yet) gets Home only, so something new never exposes a
+// section by accident.
 const SECTIONS = [
-  { key: "home", label: "Home", path: "/home", stages: ["quoted", "booked"] },
-  { key: "estimates", label: "Estimates", path: "/estimates", stages: ["quoted", "booked"] },
-  { key: "money", label: "Payments", path: "/money", stages: ["quoted", "booked"] },
-  { key: "todos", label: "To-dos", path: "/todos", stages: ["booked"] },
-  { key: "music", label: "Music", stages: ["booked"] },
+  { key: "home", label: "Home", path: "/home" },
+  { key: "estimates", label: "Estimates", path: "/estimates", couple: ["quoted", "booked"] },
+  { key: "money", label: "Payments", path: "/money", couple: ["quoted", "booked"] },
+  { key: "todos", label: "To-dos", path: "/todos", couple: ["booked"] },
+  { key: "music", label: "Music", couple: ["booked"] },
+  { key: "setup", label: "Setup", path: "/setup", couple: ["booked"], planner: ["quoted", "booked"] },
 ];
+
+// May someone with this role open this section at this stage? A row without a
+// role (Chris's preview) is the couple's view.
+export function sectionAllowed({ stage, role = "couple" }, key) {
+  if (key === "home") return true;
+  const s = SECTIONS.find((x) => x.key === key);
+  const stages = s && (role === "couple" ? s.couple : role === "planner" ? s.planner : null);
+  return !!stages && stages.includes(stage);
+}
 
 // weddingId is set only when the person has more than one wedding, so each
 // page opens the same one. The music page picks its wedding by name and date.
-export function navItems({ stage, current, weddingId = null, music = null }) {
+export function navItems({ stage, role = "couple", current, weddingId = null, music = null }) {
   const w = weddingId ? `?w=${encodeURIComponent(weddingId)}` : "";
   const items = [];
   for (const s of SECTIONS) {
-    if (s.key !== "home" && !s.stages.includes(stage)) continue;
+    if (!sectionAllowed({ stage, role }, s.key)) continue;
     let href;
     if (s.key === "music") {
       if (!music || !music.name || !music.date) continue;
@@ -54,6 +65,7 @@ export function weddingParam({ wedding, weddings, preview = false }) {
 export function navFor({ wedding, weddings, current, preview = false }) {
   return navItems({
     stage: wedding.stage,
+    role: wedding.role,
     current,
     weddingId: weddingParam({ wedding, weddings, preview }),
     music: { name: wedding.name, date: wedding.wedding_date },
@@ -63,4 +75,21 @@ export function navFor({ wedding, weddings, current, preview = false }) {
 // What every portal page calls once it knows the wedding.
 export function mountNav(nav, opts) {
   if (nav) renderNav(nav, navFor(opts));
+}
+
+export function homeUrl(weddingId = null) {
+  return "/home" + (weddingId ? `?w=${encodeURIComponent(weddingId)}` : "");
+}
+
+// Where to send someone who may not open this section, or null if they may.
+export function guardTarget(wedding, key, weddingId = null) {
+  return sectionAllowed({ stage: wedding.stage, role: wedding.role }, key) ? null : homeUrl(weddingId);
+}
+
+// For pages a planner (or a couple at the wrong stage) may not open: send them
+// Home instead of showing an empty page. Returns false when it redirected.
+export function guardSection(wedding, key, weddingId = null) {
+  const target = guardTarget(wedding, key, weddingId);
+  if (target) location.replace(target);
+  return !target;
 }
