@@ -36,6 +36,38 @@ export function pickWedding(weddings, requestedId) {
   return { choose: weddings };
 }
 
+// The address names a wedding the signed-in person isn't a member of. For an
+// admin that means a read-only preview; for anyone else it changes nothing.
+export function wantsPreview(weddings, requestedId) {
+  return !!requestedId && !weddings.some((w) => w.client_id === requestedId);
+}
+
+// A clients row (admin read) in the shape my_weddings returns, so the pages
+// can't tell the two apart. Only these fields: the row also holds the email.
+export function previewWedding(row) {
+  return {
+    client_id: row.id, client_key: row.client_key, name: row.name, wedding_date: row.wedding_date,
+    venue: row.venue, locked: !!row.locked, stage: row.stage, chosen_estimate_id: row.chosen_estimate_id,
+    chosen_at: row.chosen_at, chosen_by: row.chosen_by,
+  };
+}
+
+// What loadPreview does with the is_admin answer: an error is reported, not
+// read as "not an admin", or Chris would see "No wedding here yet".
+export function previewDecision(adminRes) {
+  if (adminRes.error) return "error";
+  return adminRes.data === true ? "preview" : "skip";
+}
+
+// The preview banner. It names the cases where the couple can't actually see
+// this portal, so a preview is never mistaken for what they have.
+export function previewLabel(row) {
+  const state = row.deleted_at ? "archived"
+    : !row.portal_on ? "portal switched off"
+    : row.stage === "closed" ? "closed" : "";
+  return `Preview of ${row.name}'s portal (read-only${state ? " · " + state : ""})`;
+}
+
 // Where to go after sign-in. Resolving against our own origin catches the
 // browser quirks ("/\\evil.test", "/<tab>/evil.test") that a startsWith check misses.
 export function safeNext(next, origin) {
@@ -72,14 +104,22 @@ export async function signOut() {
 
 function never() { return new Promise(() => {}); }
 
-function renderMessage(title, text) {
+// admin: offer a way back to the admin page instead of Sign out, so a failed
+// preview can't sign Chris out of it.
+function renderMessage(title, text, { admin = false } = {}) {
   const main = document.querySelector("main") || document.body;
   main.replaceChildren();
   const h = document.createElement("h1"); h.textContent = title;
   const p = document.createElement("p"); p.textContent = text;
-  const btn = document.createElement("button"); btn.className = "btn-quiet"; btn.textContent = "Sign out";
-  btn.addEventListener("click", signOut);
-  main.append(h, p, btn);
+  let action;
+  if (admin) {
+    action = document.createElement("a"); action.href = "/admin"; action.textContent = "Back to admin";
+    document.getElementById("out")?.remove();
+  } else {
+    action = document.createElement("button"); action.className = "btn-quiet"; action.textContent = "Sign out";
+    action.addEventListener("click", signOut);
+  }
+  main.append(h, p, action);
 }
 
 function renderChooser(weddings) {
@@ -125,11 +165,57 @@ export async function requireWedding() {
     renderMessage("Something went wrong", "We couldn't load your wedding. Refresh to try again.");
     return never();
   }
-  const pick = pickWedding(weddings || [], new URL(location.href).searchParams.get("w"));
+  const requested = new URL(location.href).searchParams.get("w");
+  if (wantsPreview(weddings || [], requested)) {
+    const preview = await loadPreview(sb, requested);
+    if (preview) return { sb, session, wedding: preview, weddings: [preview], preview: true };
+  }
+  const pick = pickWedding(weddings || [], requested);
   if (pick.none) {
     renderMessage("No wedding here yet", "This email isn't linked to a wedding right now. Ask Chris to check which address he added.");
     return never();
   }
   if (pick.choose) { renderChooser(pick.choose); return never(); }
-  return { sb, session, wedding: pick.wedding, weddings };
+  return { sb, session, wedding: pick.wedding, weddings, preview: false };
+}
+
+// Chris previewing a wedding. Only an admin can read clients; anyone else falls
+// through to the normal checks. Read-only is the pages hiding their write
+// controls; the database also refuses choose_estimate and the todo_* functions
+// to non-members, but the admin can still write estimates, payments and the
+// music page directly, so any new write control must check `preview` too.
+async function loadPreview(sb, id) {
+  const admin = await sb.rpc("is_admin");
+  const decision = previewDecision(admin);
+  if (decision === "error") {
+    console.log("is_admin error:", admin.error);
+    renderMessage("Something went wrong", "We couldn't load this page. Refresh to try again.");
+    return never();
+  }
+  if (decision === "skip") return null;
+  const { data, error } = await sb.from("clients")
+    .select("id, client_key, name, wedding_date, venue, locked, stage, chosen_estimate_id, chosen_at, chosen_by, portal_on, deleted_at")
+    .eq("id", id).maybeSingle();
+  if (error) {
+    console.log("Preview error:", error);
+    renderMessage("Something went wrong", "This wedding didn't load. Refresh to try again.", { admin: true });
+    return never();
+  }
+  if (!data) {
+    renderMessage("Wedding not found", "There's no wedding at this address. Go back to the admin page and open it from there.", { admin: true });
+    return never();
+  }
+  showPreviewBanner(previewLabel(data));
+  return previewWedding(data);
+}
+
+// Replaces Sign out, so previewing can't sign Chris out of the admin page.
+function showPreviewBanner(label) {
+  const bar = document.createElement("div"); bar.className = "preview-banner";
+  const text = document.createElement("span");
+  text.textContent = label;
+  const back = document.createElement("a"); back.href = "/admin"; back.textContent = "Back to admin";
+  bar.append(text, back);
+  document.body.prepend(bar);
+  document.getElementById("out")?.remove();
 }

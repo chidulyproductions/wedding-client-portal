@@ -26,3 +26,6 @@ input[type=email], input[type=text], input[type=date] { width: 100%; padding: 12
 .topbar { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-bottom: 24px; font-size: .9rem; }
 .topbar a { color: var(--gray); }
 .chooser { list-style: none; padding: 0; } .chooser li { margin: 0 0 10px; }
+.preview-banner { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: center; align-items: center;
+  padding: 10px 20px; background: #1a1818; color: #f7e7ce; font-size: .9rem; }
+.preview-banner a { color: #f7e7ce; }

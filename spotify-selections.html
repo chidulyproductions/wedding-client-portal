@@ -2150,10 +2150,24 @@
         if (error) { console.log('Menu error:', error); return; }
         const wedding = (data || []).find(w => w.client_key === getClientKey());
         if (wedding) { mountNav(nav, { wedding, weddings: data, current: 'music' }); return; }
-        // Not a member here: the admin previewing. /home would say "No wedding
-        // here yet", so send them back to the admin page instead.
+        // Not a member here: the admin previewing. Give the same menu the
+        // couple sees, carrying ?w= so its pages open as the admin preview.
         const a = await sb.rpc('is_admin');
-        if (!a.error && a.data === true) { home.href = '/admin'; home.textContent = 'Admin'; }
+        if (a.error || a.data !== true) return;
+        home.href = '/admin'; home.textContent = 'Admin';
+        const { previewWedding } = await import('/assets/portal/session.js');
+        const c = await sb.from('clients')
+          .select('id, client_key, name, wedding_date, venue, locked, stage, chosen_estimate_id, chosen_at, chosen_by')
+          .eq('client_key', getClientKey()).is('deleted_at', null).maybeSingle();
+        if (c.error || !c.data) { if (c.error) console.log('Menu error:', c.error); return; }
+        const pw = previewWedding(c.data);
+        mountNav(nav, { wedding: pw, weddings: [pw], current: 'music', preview: true });
+        // Unlike the other preview pages, this one is not read-only: say so.
+        // mountNav replaced the Admin link, so the way back lives in the note.
+        const note = document.createElement('span'); note.className = 'portal-nav-note';
+        const back = document.createElement('a'); back.href = '/admin'; back.textContent = 'Back to admin';
+        note.append('Admin view: changes here are saved · ', back);
+        strip.append(note);
       } catch (e) { console.log('Menu error:', e); }
     }
 

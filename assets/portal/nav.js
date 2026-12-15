@@ -45,11 +45,17 @@ export function renderNav(nav, items) {
 
 // The menu for a row from my_weddings(). Only someone with more than one
 // wedding needs ?w=; everyone else keeps plain addresses.
-export function navFor({ wedding, weddings, current }) {
+// The wedding id goes in links only when the page can't work it out alone:
+// someone with several weddings, or Chris previewing one he isn't a member of.
+export function weddingParam({ wedding, weddings, preview = false }) {
+  return weddings.length > 1 || preview ? wedding.client_id : null;
+}
+
+export function navFor({ wedding, weddings, current, preview = false }) {
   return navItems({
     stage: wedding.stage,
     current,
-    weddingId: weddings.length > 1 ? wedding.client_id : null,
+    weddingId: weddingParam({ wedding, weddings, preview }),
     music: { name: wedding.name, date: wedding.wedding_date },
   });
 }

@@ -12,6 +12,12 @@ function compare(a, b) {
 
 // Mirrors the database rules (todo_set_done / todo_edit); the database is
 // still the one that enforces them.
+// Chris's private items never reach a couple: RLS hides them from members, and
+// this keeps the admin preview (which can read every row) showing the same list.
+export function coupleVisible(rows) {
+  return (rows || []).filter((r) => !r.private);
+}
+
 export function groupTodos(rows, myEmail) {
   const me = String(myEmail || "").toLowerCase();
   const decorate = (r) => ({

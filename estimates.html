@@ -34,8 +34,8 @@
   import { mountNav } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
-  const { sb, session, wedding, weddings } = await requireWedding();
-  mountNav(document.getElementById("nav"), { wedding, weddings, current: "estimates" });
+  const { sb, session, wedding, weddings, preview } = await requireWedding();
+  mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "estimates" });
   const msg = document.getElementById("msg");
   const say = (text, isError = false) => { msg.textContent = text; msg.className = "msg" + (isError ? " error" : ""); };
 
@@ -45,7 +45,9 @@
   const choosing = canChoose(wedding.stage);
   const shown = visibleEstimates(estimates, wedding.stage, wedding.chosen_estimate_id);
   document.getElementById("intro").textContent = choosing
-    ? (shown.length ? "Compare the packages and choose the one you want. You can change your mind until you're booked." : "Chris hasn't added your estimates yet.")
+    ? (shown.length
+        ? (preview ? "The packages the couple can choose from." : "Compare the packages and choose the one you want. You can change your mind until you're booked.")
+        : "Chris hasn't added your estimates yet.")
     : (shown.length ? "Your package." : "Your package will show here once Chris sets it.");
 
   async function openPdf(path) {
@@ -90,7 +92,7 @@
       const c = document.createElement("div"); c.className = "meta";
       c.textContent = wedding.chosen_by ? `Chosen by ${wedding.chosen_by}` : "Your package";
       actions.append(c);
-    } else if (choosing) {
+    } else if (choosing && !preview) {  // the preview is read-only
       const b = document.createElement("button"); b.className = "btn"; b.textContent = "Choose this package";
       b.addEventListener("click", () => choose(e, b));
       actions.append(b);

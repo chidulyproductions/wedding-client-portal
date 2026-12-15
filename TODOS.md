@@ -45,3 +45,9 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 - `applyPersonalization()` in `spotify-selections.html` runs `decodeURIComponent` on a name `URLSearchParams` already decoded. A wedding name with `%` in it (e.g. "100% Us") throws in the startup handler, so mode, lock and loading never run. Fix: drop the extra decode and add a test.
 - The brochure ignores stage: a quoted couple who opens `/music?name=…&date=…` by hand gets the full editable brochure (the menu only hides the link), and `wedding_selections` rules aren't stage-gated. Decide whether quoted weddings see it read-only or not at all.
 - The menu strip on the music page appears once the portal-mode checks finish, so the page shifts down ~45px a moment after loading. Only matters if a couple taps very fast; a reserved placeholder from first paint would fix it.
+
+## Admin Preview Follow-ups (from the preview review, 2026-12-14)
+
+- **Preview copy speaks as the couple.** Home's To-dos card says "N open for you"; Estimates and Payments say "Your package" / "You haven't chosen a package yet". Harmless, but reads oddly to Chris. Reword when `preview` is set. P3, S. Deferred: cosmetic.
+- **Pay on Wave stays live in the preview.** Not checked whether Wave marks an invoice "Viewed" when the owner opens the customer link. If it does, a preview click gives a false "client viewed it" signal. Check Wave's docs/behaviour; hide the link in preview if so. P3, S. Deferred: unverified.
+- **pgTAP `170_admin_preview_readonly` has not been run.** Colima/Supabase local was deleted to free disk. Run with `bash scripts/test.sh` next time the local stack is up. P2, S.

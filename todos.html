@@ -36,12 +36,14 @@
 </main>
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { groupTodos, dueLabel, isOverdue, editPayload } from "/assets/portal/todos-logic.js";
+  import { coupleVisible, groupTodos, dueLabel, isOverdue, editPayload } from "/assets/portal/todos-logic.js";
   import { mountNav } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
-  const { sb, session, wedding, weddings } = await requireWedding();
-  mountNav(document.getElementById("nav"), { wedding, weddings, current: "todos" });
+  const { sb, session, wedding, weddings, preview } = await requireWedding();
+  mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "todos" });
+  // Chris previewing sees the list as the couple does, and can change nothing.
+  if (preview) document.getElementById("add").remove();
   if (wedding.stage === "quoted") {
     const main = document.querySelector("main");
     const top = main.querySelector(".topbar");
@@ -58,14 +60,14 @@
   async function load() {
     const { data, error } = await sb.from("todos").select("*").eq("client_id", wedding.client_id);
     if (error) return fail("Couldn't load the list. Refresh to try again.");
-    render(groupTodos(data, session.user.email));
+    render(groupTodos(coupleVisible(data), session.user.email));
   }
 
   function item(t) {
     const row = document.createElement("div");
     row.className = "todo" + (t.done_at ? " done" : "");
     const box = document.createElement("input");
-    box.type = "checkbox"; box.checked = !!t.done_at; box.disabled = !t.canToggle;
+    box.type = "checkbox"; box.checked = !!t.done_at; box.disabled = preview || !t.canToggle;
     box.setAttribute("aria-label", t.body);
     box.addEventListener("change", async () => {
       box.disabled = true;
@@ -84,7 +86,7 @@
     meta.textContent = [due, done].filter(Boolean).join(" · ");
     body.append(text, meta);
     row.append(box, body);
-    if (t.canEdit) {
+    if (t.canEdit && !preview) {
       const edit = document.createElement("button"); edit.className = "btn-quiet"; edit.textContent = "Edit";
       // Edits text and due date in place; Cancel (or a reload) puts the row back.
       edit.addEventListener("click", () => {
@@ -133,7 +135,7 @@
     }
   }
 
-  document.getElementById("add").addEventListener("submit", async (e) => {
+  document.getElementById("add")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const body = document.getElementById("new-body").value.trim();
     if (!body) return;

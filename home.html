@@ -20,15 +20,16 @@
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
   import { countdownLabel, countPickedMoments, daysUntil } from "/assets/portal/moments.js";
-  import { groupTodos, openCount } from "/assets/portal/todos-logic.js";
+  import { coupleVisible, groupTodos, openCount } from "/assets/portal/todos-logic.js";
   import { estimatesCardLine, chosenEstimate } from "/assets/portal/estimates-logic.js";
   import { moneyCardLine } from "/assets/portal/money-logic.js";
-  import { mountNav } from "/assets/portal/nav.js";
+  import { mountNav, weddingParam } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
-  const { sb, session, wedding, weddings } = await requireWedding();
-  const w = weddings.length > 1 ? `&w=${wedding.client_id}` : "";
-  mountNav(document.getElementById("nav"), { wedding, weddings, current: "home" });
+  const { sb, session, wedding, weddings, preview } = await requireWedding();
+  const wid = weddingParam({ wedding, weddings, preview });
+  const w = wid ? `&w=${encodeURIComponent(wid)}` : "";
+  mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "home" });
 
   document.getElementById("names").textContent = wedding.name;
   const days = daysUntil(wedding.wedding_date);
@@ -66,8 +67,8 @@
     if (moneyLine) cards.append(card(`/money${qs}`, "Payments", moneyLine));
   }
   if (booked) {
-    if (!todosRes.error && todosRes.data.length) {
-      const open = openCount(groupTodos(todosRes.data, session.user.email));
+    if (!todosRes.error && coupleVisible(todosRes.data).length) {
+      const open = openCount(groupTodos(coupleVisible(todosRes.data), session.user.email));
       cards.append(card(`/todos?x=1${w}`, "To-dos", open ? `${open} open for you` : "All caught up"));
     }
     const musicHref = `/music?name=${encodeURIComponent(wedding.name)}&date=${wedding.wedding_date}`;

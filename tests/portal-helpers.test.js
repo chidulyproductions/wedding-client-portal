@@ -2,7 +2,7 @@
 // Covers the pure helpers in portal-helpers.js that spotify-selections.html loads.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl } = require('../portal-helpers.js');
+const { saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl, adminViewUrl } = require('../portal-helpers.js');
 const vm = require('node:vm');
 
 test('saveErrorMessage: offline wins over whatever the error says', () => {
@@ -126,4 +126,13 @@ test('withTimeout: on timeout it calls onTimeout so the request can be aborted',
   let aborted = false;
   await assert.rejects(withTimeout(new Promise(() => {}), 10, () => { aborted = true; }), /timed out/);
   assert.equal(aborted, true);
+});
+
+test('adminViewUrl: a switched-on wedding opens its Home preview', () => {
+  assert.equal(adminViewUrl({ id: 'a b&c', portal_on: true, deleted_at: null }, '/music?x'), '/home?w=a%20b%26c');
+});
+
+test('adminViewUrl: switched-off or archived weddings keep the music page', () => {
+  assert.equal(adminViewUrl({ id: 'c1', portal_on: false, deleted_at: null }, '/music?x'), '/music?x');
+  assert.equal(adminViewUrl({ id: 'c1', portal_on: true, deleted_at: '2026-01-01' }, '/music?x'), '/music?x');
 });
