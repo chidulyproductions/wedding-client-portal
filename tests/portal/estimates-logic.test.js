@@ -34,6 +34,8 @@ Deno.test("estimatesCardLine", () => {
   assertEquals(estimatesCardLine([list[0]], null, "quoted"), "1 package to look at");
   assertEquals(estimatesCardLine(list, "p", "booked"), "You chose Pro");
   assertEquals(estimatesCardLine(list, null, "booked"), null);
+  // A package pulled from a Wave invoice is labelled "Your package" already.
+  assertEquals(estimatesCardLine([{ id: "w", label: "Your package", total: 5000 }], "w", "booked"), "Package chosen: $5,000.00");
 });
 
 Deno.test("defaultDeposit is half, to the cent", () => {
