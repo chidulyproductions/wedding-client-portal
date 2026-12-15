@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { linkErrorFromHash, pickWedding, safeNext, signinOutcome, urlWithoutEmptyHash } from "../../assets/portal/session.js";
+import { linkErrorFromHash, pickWedding, previewWedding, safeNext, signinOutcome, urlWithoutEmptyHash, wantsPreview } from "../../assets/portal/session.js";
 
 Deno.test("expired link is recognised", () => {
   assertEquals(linkErrorFromHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), "expired");
@@ -59,4 +59,21 @@ Deno.test("the empty hash left by a sign-in link is dropped", () => {
   assertEquals(urlWithoutEmptyHash("https://x.test/todos?x=1#"), "/todos?x=1");
   assertEquals(urlWithoutEmptyHash("https://x.test/home"), null);
   assertEquals(urlWithoutEmptyHash("https://x.test/home#section"), null);
+});
+
+// Admin preview: Chris opens a wedding he is not a member of.
+Deno.test("preview only when the address names a wedding you are not in", () => {
+  assertEquals(wantsPreview([a, b], "c9"), true);
+  assertEquals(wantsPreview([], "c9"), true);
+  assertEquals(wantsPreview([a, b], "c2"), false);
+  assertEquals(wantsPreview([a], null), false);
+  assertEquals(wantsPreview([], ""), false);
+});
+
+Deno.test("previewWedding gives a clients row the my_weddings shape", () => {
+  const row = { id: "c9", client_key: "k", name: "Ana & Bo", wedding_date: "2027-05-15", venue: "V",
+    locked: null, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana",
+    email: "secret@x.test", portal_on: false };
+  assertEquals(previewWedding(row), { client_id: "c9", client_key: "k", name: "Ana & Bo", wedding_date: "2027-05-15",
+    venue: "V", locked: false, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana" });
 });

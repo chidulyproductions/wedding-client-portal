@@ -23,12 +23,13 @@
   import { groupTodos, openCount } from "/assets/portal/todos-logic.js";
   import { estimatesCardLine, chosenEstimate } from "/assets/portal/estimates-logic.js";
   import { moneyCardLine } from "/assets/portal/money-logic.js";
-  import { mountNav } from "/assets/portal/nav.js";
+  import { mountNav, weddingParam } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
-  const { sb, session, wedding, weddings } = await requireWedding();
-  const w = weddings.length > 1 ? `&w=${wedding.client_id}` : "";
-  mountNav(document.getElementById("nav"), { wedding, weddings, current: "home" });
+  const { sb, session, wedding, weddings, preview } = await requireWedding();
+  const wid = weddingParam({ wedding, weddings, preview });
+  const w = wid ? `&w=${encodeURIComponent(wid)}` : "";
+  mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "home" });
 
   document.getElementById("names").textContent = wedding.name;
   const days = daysUntil(wedding.wedding_date);
@@ -52,7 +53,7 @@
   const [estRes, payRes, todosRes, selRes] = await Promise.all([
     sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id),
     sb.from("payments").select("*").eq("client_id", wedding.client_id),
-    booked ? sb.from("todos").select("*").eq("client_id", wedding.client_id) : none,
+    booked ? sb.from("todos").select("*").eq("client_id", wedding.client_id).eq("private", false) : none,
     booked ? sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key) : none,
   ]);
   const qs = w ? `?${w.slice(1)}` : "";

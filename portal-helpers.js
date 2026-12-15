@@ -111,6 +111,15 @@ function withTimeout(promise, ms, onTimeout) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+// Where the admin page's "View Page" goes. A switched-on wedding opens the
+// couple's Home as a read-only preview; a switched-off (or archived) one keeps
+// the music page, because that is the only page those couples have.
+function adminViewUrl(client, brochureUrl) {
+  return client.portal_on && !client.deleted_at
+    ? '/home?w=' + encodeURIComponent(client.id)
+    : brochureUrl;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { orderCustomDefs, withTimeout, saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl };
+  module.exports = { orderCustomDefs, withTimeout, saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl, adminViewUrl };
 }

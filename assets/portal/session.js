@@ -36,6 +36,22 @@ export function pickWedding(weddings, requestedId) {
   return { choose: weddings };
 }
 
+// The address names a wedding the signed-in person isn't a member of. For an
+// admin that means a read-only preview; for anyone else it changes nothing.
+export function wantsPreview(weddings, requestedId) {
+  return !!requestedId && !weddings.some((w) => w.client_id === requestedId);
+}
+
+// A clients row (admin read) in the shape my_weddings returns, so the pages
+// can't tell the two apart. Only these fields: the row also holds the email.
+export function previewWedding(row) {
+  return {
+    client_id: row.id, client_key: row.client_key, name: row.name, wedding_date: row.wedding_date,
+    venue: row.venue, locked: !!row.locked, stage: row.stage, chosen_estimate_id: row.chosen_estimate_id,
+    chosen_at: row.chosen_at, chosen_by: row.chosen_by,
+  };
+}
+
 // Where to go after sign-in. Resolving against our own origin catches the
 // browser quirks ("/\\evil.test", "/<tab>/evil.test") that a startsWith check misses.
 export function safeNext(next, origin) {
@@ -125,11 +141,46 @@ export async function requireWedding() {
     renderMessage("Something went wrong", "We couldn't load your wedding. Refresh to try again.");
     return never();
   }
-  const pick = pickWedding(weddings || [], new URL(location.href).searchParams.get("w"));
+  const requested = new URL(location.href).searchParams.get("w");
+  if (wantsPreview(weddings || [], requested)) {
+    const preview = await loadPreview(sb, requested);
+    if (preview) return { sb, session, wedding: preview, weddings: [preview], preview: true };
+  }
+  const pick = pickWedding(weddings || [], requested);
   if (pick.none) {
     renderMessage("No wedding here yet", "This email isn't linked to a wedding right now. Ask Chris to check which address he added.");
     return never();
   }
   if (pick.choose) { renderChooser(pick.choose); return never(); }
-  return { sb, session, wedding: pick.wedding, weddings };
+  return { sb, session, wedding: pick.wedding, weddings, preview: false };
+}
+
+// Chris previewing a wedding: only an admin can read clients, and the couple's
+// write functions refuse non-members, so the page being read-only is backed
+// by the database. Anyone else falls through to the normal checks.
+async function loadPreview(sb, id) {
+  const admin = await sb.rpc("is_admin");
+  if (admin.error || admin.data !== true) return null;
+  const { data, error } = await sb.from("clients")
+    .select("id, client_key, name, wedding_date, venue, locked, stage, chosen_estimate_id, chosen_at, chosen_by")
+    .eq("id", id).maybeSingle();
+  if (error || !data) {
+    if (error) console.log("Preview error:", error);
+    renderMessage("Wedding not found", "That wedding couldn't be loaded. Go back to the admin page and try again.");
+    return never();
+  }
+  const wedding = previewWedding(data);
+  showPreviewBanner(wedding);
+  return wedding;
+}
+
+// Replaces Sign out, so previewing can't sign Chris out of the admin page.
+function showPreviewBanner(wedding) {
+  const bar = document.createElement("div"); bar.className = "preview-banner";
+  const text = document.createElement("span");
+  text.textContent = `Preview of ${wedding.name}'s portal (read-only)`;
+  const back = document.createElement("a"); back.href = "/admin"; back.textContent = "Back to admin";
+  bar.append(text, back);
+  document.body.prepend(bar);
+  document.getElementById("out")?.remove();
 }

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { navFor, navItems } from "../../assets/portal/nav.js";
+import { navFor, navItems, weddingParam } from "../../assets/portal/nav.js";
 
 const music = { name: "Mike & Clare", date: "2027-07-19" };
 const labels = (items) => items.map((i) => i.label);
@@ -68,4 +68,16 @@ Deno.test("navFor: several weddings carry the current one's id", () => {
 Deno.test("navFor: quoted wedding stays at three links", () => {
   const q = { ...base, stage: "quoted" };
   assertEquals(labels(navFor({ wedding: q, weddings: [q], current: "money" })), ["Home", "Estimates", "Payments"]);
+});
+
+Deno.test("preview: links carry ?w= even for a single wedding", () => {
+  const items = navFor({ wedding: base, weddings: [base], current: "home", preview: true });
+  assertEquals(items.find((i) => i.label === "Home").href, `/home?w=${base.client_id}`);
+  assertEquals(items.find((i) => i.label === "To-dos").href, `/todos?w=${base.client_id}`);
+});
+
+Deno.test("weddingParam: id only when several weddings or preview", () => {
+  assertEquals(weddingParam({ wedding: base, weddings: [base] }), null);
+  assertEquals(weddingParam({ wedding: base, weddings: [base, { ...base, client_id: "c2" }] }), base.client_id);
+  assertEquals(weddingParam({ wedding: base, weddings: [base], preview: true }), base.client_id);
 });

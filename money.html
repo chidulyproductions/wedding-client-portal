@@ -34,8 +34,8 @@
   import { mountNav } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
-  const { sb, wedding, weddings } = await requireWedding();
-  mountNav(document.getElementById("nav"), { wedding, weddings, current: "money" });
+  const { sb, wedding, weddings, preview } = await requireWedding();
+  mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "money" });
   const msg = document.getElementById("msg");
 
   const [eRes, pRes] = await Promise.all([
