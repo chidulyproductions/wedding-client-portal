@@ -52,6 +52,13 @@ export function previewWedding(row) {
   };
 }
 
+// What loadPreview does with the is_admin answer: an error is reported, not
+// read as "not an admin", or Chris would see "No wedding here yet".
+export function previewDecision(adminRes) {
+  if (adminRes.error) return "error";
+  return adminRes.data === true ? "preview" : "skip";
+}
+
 // Where to go after sign-in. Resolving against our own origin catches the
 // browser quirks ("/\\evil.test", "/<tab>/evil.test") that a startsWith check misses.
 export function safeNext(next, origin) {
@@ -160,7 +167,13 @@ export async function requireWedding() {
 // by the database. Anyone else falls through to the normal checks.
 async function loadPreview(sb, id) {
   const admin = await sb.rpc("is_admin");
-  if (admin.error || admin.data !== true) return null;
+  const decision = previewDecision(admin);
+  if (decision === "error") {
+    console.log("is_admin error:", admin.error);
+    renderMessage("Something went wrong", "We couldn't load this page. Refresh to try again.");
+    return never();
+  }
+  if (decision === "skip") return null;
   const { data, error } = await sb.from("clients")
     .select("id, client_key, name, wedding_date, venue, locked, stage, chosen_estimate_id, chosen_at, chosen_by")
     .eq("id", id).maybeSingle();

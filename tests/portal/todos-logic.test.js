@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { dueLabel, groupTodos, isOverdue, openCount } from "../../assets/portal/todos-logic.js";
+import { coupleVisible, dueLabel, groupTodos, isOverdue, openCount } from "../../assets/portal/todos-logic.js";
 
 const today = new Date(2027, 2, 1); // Mar 1 2027
 const rows = [
@@ -51,4 +51,10 @@ Deno.test("editPayload trims, turns an empty date into null, and rejects blank o
   assertEquals(editPayload("x".repeat(501), null).ok, false);
   assertEquals(editPayload("x".repeat(500), null).ok, true);
   assertEquals(editPayload("Send timeline", "not-a-date").ok, false);
+});
+
+Deno.test("coupleVisible drops Chris's private items", () => {
+  const rows = [{ id: 1, private: false }, { id: 2, private: true }, { id: 3 }];
+  assertEquals(coupleVisible(rows).map((r) => r.id), [1, 3]);
+  assertEquals(coupleVisible(null), []);
 });

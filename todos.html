@@ -36,7 +36,7 @@
 </main>
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { groupTodos, dueLabel, isOverdue, editPayload } from "/assets/portal/todos-logic.js";
+  import { coupleVisible, groupTodos, dueLabel, isOverdue, editPayload } from "/assets/portal/todos-logic.js";
   import { mountNav } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
@@ -58,10 +58,9 @@
   const ok = () => { msg.className = "msg"; msg.textContent = ""; };
 
   async function load() {
-    // Members never get private rows (RLS); the filter keeps the admin preview the same.
-    const { data, error } = await sb.from("todos").select("*").eq("client_id", wedding.client_id).eq("private", false);
+    const { data, error } = await sb.from("todos").select("*").eq("client_id", wedding.client_id);
     if (error) return fail("Couldn't load the list. Refresh to try again.");
-    render(groupTodos(data, session.user.email));
+    render(groupTodos(coupleVisible(data), session.user.email));
   }
 
   function item(t) {

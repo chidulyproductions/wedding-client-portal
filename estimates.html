@@ -45,7 +45,9 @@
   const choosing = canChoose(wedding.stage);
   const shown = visibleEstimates(estimates, wedding.stage, wedding.chosen_estimate_id);
   document.getElementById("intro").textContent = choosing
-    ? (shown.length ? "Compare the packages and choose the one you want. You can change your mind until you're booked." : "Chris hasn't added your estimates yet.")
+    ? (shown.length
+        ? (preview ? "The packages the couple can choose from." : "Compare the packages and choose the one you want. You can change your mind until you're booked.")
+        : "Chris hasn't added your estimates yet.")
     : (shown.length ? "Your package." : "Your package will show here once Chris sets it.");
 
   async function openPdf(path) {

@@ -2162,6 +2162,10 @@
         if (c.error || !c.data) { if (c.error) console.log('Menu error:', c.error); return; }
         const pw = previewWedding(c.data);
         mountNav(nav, { wedding: pw, weddings: [pw], current: 'music', preview: true });
+        // Unlike the other preview pages, this one is not read-only: say so.
+        const note = document.createElement('span'); note.className = 'portal-nav-note';
+        note.textContent = 'Admin view: changes here are saved';
+        strip.append(note);
       } catch (e) { console.log('Menu error:', e); }
     }
 

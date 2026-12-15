@@ -20,7 +20,7 @@
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
   import { countdownLabel, countPickedMoments, daysUntil } from "/assets/portal/moments.js";
-  import { groupTodos, openCount } from "/assets/portal/todos-logic.js";
+  import { coupleVisible, groupTodos, openCount } from "/assets/portal/todos-logic.js";
   import { estimatesCardLine, chosenEstimate } from "/assets/portal/estimates-logic.js";
   import { moneyCardLine } from "/assets/portal/money-logic.js";
   import { mountNav, weddingParam } from "/assets/portal/nav.js";
@@ -53,7 +53,7 @@
   const [estRes, payRes, todosRes, selRes] = await Promise.all([
     sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id),
     sb.from("payments").select("*").eq("client_id", wedding.client_id),
-    booked ? sb.from("todos").select("*").eq("client_id", wedding.client_id).eq("private", false) : none,
+    booked ? sb.from("todos").select("*").eq("client_id", wedding.client_id) : none,
     booked ? sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key) : none,
   ]);
   const qs = w ? `?${w.slice(1)}` : "";
@@ -67,8 +67,8 @@
     if (moneyLine) cards.append(card(`/money${qs}`, "Payments", moneyLine));
   }
   if (booked) {
-    if (!todosRes.error && todosRes.data.length) {
-      const open = openCount(groupTodos(todosRes.data, session.user.email));
+    if (!todosRes.error && coupleVisible(todosRes.data).length) {
+      const open = openCount(groupTodos(coupleVisible(todosRes.data), session.user.email));
       cards.append(card(`/todos?x=1${w}`, "To-dos", open ? `${open} open for you` : "All caught up"));
     }
     const musicHref = `/music?name=${encodeURIComponent(wedding.name)}&date=${wedding.wedding_date}`;
