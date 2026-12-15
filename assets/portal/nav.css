@@ -26,4 +26,7 @@
   .portal-nav-strip { padding: 10px 16px; }
   .portal-nav-strip .portal-nav { gap: 4px 14px; }
 }
-.portal-nav-strip .portal-nav-note { display: block; margin-top: 4px; font-size: .8rem; color: #b8aaae; }
+/* Admin preview on the brochure: the note lines up under the menu, and its
+   link is champagne, not the browser's default purple on this dark strip. */
+.portal-nav-strip .portal-nav-note { display: block; max-width: 900px; margin: 4px auto 0; font-family: 'Raleway', system-ui, sans-serif; font-size: .8rem; color: #b8aaae; }
+.portal-nav-strip .portal-nav-note a { color: #f7e7ce; }
