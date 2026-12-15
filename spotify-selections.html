@@ -218,6 +218,9 @@
     .music-section.has-edit .section-body > .audio-backup-head  { order: 3; }
     .music-section.has-edit .section-body > .audio-backup-why   { order: 3; }
     .music-section.has-edit .section-body > .audio-backup-link  { order: 3; }
+    /* In that column the pill and Clear would stretch the card's width. */
+    .music-section.has-edit .section-body > .saved-pill,
+    .music-section.has-edit .section-body > .clear-btn { align-self: flex-start; margin-left: 0; }
     .audio-backup-head { margin: 16px 0 6px; padding-top: 14px; border-top: 1px dashed var(--border); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gray); }
     .audio-backup-why { margin-bottom: 10px; font-size: .85rem; color: var(--gray); }
     /* Quieter, but still a working input: the couple can change the song underneath. */
