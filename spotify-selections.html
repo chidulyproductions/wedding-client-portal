@@ -11,249 +11,205 @@
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+  <link rel="stylesheet" href="/assets/portal/portal.css">
   <link rel="stylesheet" href="/assets/portal/nav.css">
   <script src="portal-helpers.js"></script>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
+    /* The music page in the portal's look (assets/portal/portal.css, loaded
+       above): cream background, Bodoni Moda headings, Raleway text, plain
+       cards in a 640px column. The class names are the ones the script below
+       relies on; only how they look changed (2026-12-15). */
     :root {
-      color-scheme: light; /* prevent browser auto-dark-mode on form controls */
-      /* Canvas */
-      --canvas: #F8F1E9;
-      --brochure-bg: #FFFDF7;
-      --card-glass: rgba(255, 255, 255, 0.25);
-
-      /* Rose gold — primary accent */
-      --rose-gold: linear-gradient(135deg, #B76E79 0%, #F7E7CE 50%, #B76E79 100%);
-      --blush: #B76E79;        /* TEXT accents — JS: song.style.color=var(--blush) */
-      --blush-light: #FDC0CC; /* background badges / hover */
-      --accent: #B76E79;      /* legacy compat — inline styles reference var(--accent) */
-
-      /* Supporting palette */
-      --champagne: #F7E7CE;
-      --lavender: #D5B9E4;
-      --charcoal: #2D2D2D;
-      --muted: #9A8A8E;
-      --border-rose: rgba(183, 110, 121, 0.2);
-      --border-strong: #B76E79;
-
-      /* Legacy compat tokens (referenced in existing inline styles) */
-      --black: #F8F1E9;
-      --white: #2D2D2D;
-      --mid: #EDE8E2;
-      --card: rgba(255, 255, 255, 0.25);
-      --gray: #9A8A8E;
-      --border: rgba(183, 110, 121, 0.2);
-      --green: #B76E79;
-
-      /* Typography */
-      --font-display: 'Playfair Display', serif;
-      --font-body: 'DM Sans', sans-serif;
+      color-scheme: light; /* stop browser auto-dark-mode on form controls */
+      /* Older names still used by inline styles and by the script. */
+      --charcoal: var(--text);
+      --muted: var(--gray);
+      --border-rose: var(--border);
+      --font-display: 'Bodoni Moda', Georgia, serif;
+      --font-body: 'Raleway', system-ui, sans-serif;
+      --error: #8E1F1F;
     }
 
     html { scroll-behavior: smooth; }
+    body { min-height: 100vh; }
 
-    body {
-      background: #1a1818;
-      color: var(--charcoal);
-      font-family: var(--font-body);
-      font-weight: 400;
-      min-height: 100vh;
-      overflow-x: hidden;
+    /* One column, the width of the other portal pages. */
+    .page-head, .program-wrapper, .picks-head, .sections, .notes-wrap, footer {
+      max-width: 640px; margin-left: auto; margin-right: auto; padding-left: 20px; padding-right: 20px;
+    }
+    /* The sample playlists sit in a .sections inside the first one. */
+    .sections .sections { margin: 0; padding: 0; }
+
+    /* ── PAGE HEADING ── */
+    .page-head { padding-top: 32px; }
+    .page-head .sub { margin-bottom: 4px; }
+    .dj-setup-link { font-size: .9rem; color: var(--accent); }
+
+    /* ── PROGRAM SUMMARY CARD ── */
+    .program-wrapper { padding-top: 16px; }
+    .program { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+    .program-header { margin-bottom: 4px; }
+    .program-couple-row { display: flex; align-items: center; }
+    .heart-ornament { display: none; }
+    .program-announcing-prefix { display: none; margin: 0; font-size: .85rem; color: var(--gray); }
+    /* The script shrinks the headline until it fits one line (fitHeadlineToOneLine). */
+    .program-couple {
+      display: block; font-family: var(--font-display); font-size: 1.5rem; line-height: 1.3;
+      color: var(--text); text-decoration: none; white-space: nowrap;
+    }
+    .program-couple:hover, .program-couple:focus-visible { color: var(--accent); }
+    .program-couple.is-placeholder { font-size: 1.1rem; color: var(--gray); }
+    .program-date { display: none; } /* the date is in the page heading; print shows it */
+
+    /* Progress: "14 of 18 moments selected" and a thin bar. Hidden until the
+       saved program has loaded, so it never flashes "0 of 18". */
+    .program-progress { margin-top: 10px; }
+    .program-progress[hidden] { display: none; }
+    .program-progress-text { font-size: .9rem; color: var(--gray); margin-bottom: 6px; }
+    .program-progress-track { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .program-progress-fill { height: 100%; width: 0; background: var(--accent); transition: width 500ms ease-out; }
+    .program-progress.is-complete .program-progress-text { color: var(--text); }
+
+    .program-rule, .program-rule-thin, .program-footer { display: none; } /* print only */
+    .program-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .program-category { font-family: var(--font-display); font-size: 1.15rem; margin-bottom: 4px; }
+    .program-list { list-style: none; margin: 0; padding: 0; }
+    .program-list li {
+      display: grid; grid-template-columns: minmax(110px, 40%) 1fr; gap: 2px 12px;
+      padding: 6px 0; font-size: .95rem; line-height: 1.45;
+    }
+    .program-moment { color: var(--gray); }
+    /* The script colours a picked song with an inline style; the summary keeps it plain. */
+    .program-song { color: var(--text) !important; overflow-wrap: anywhere; }
+    .program-song-link { color: inherit; text-decoration: none; }
+    .program-song-link:hover { text-decoration: underline; }
+    .program-make-selection { color: var(--accent); text-decoration: none; }
+    .program-make-selection:hover { text-decoration: underline; }
+    .program-edit-tag { font-size: .75rem; color: var(--gray); margin-left: 6px; white-space: nowrap; }
+
+    /* ── "YOUR PICKS" HEADING ── */
+    .picks-head { margin-top: 36px; }
+    .picks-head h2 { font-size: 1.5rem; margin: 0 0 4px; }
+    .picks-head .sub { margin-bottom: 16px; }
+
+    /* ── MOMENT CARDS ── */
+    .sections { display: flex; flex-direction: column; gap: 12px; padding-bottom: 32px; }
+    .music-section { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .music-section.removed { display: none; } /* the script relies on this */
+
+    .section-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 0; }
+    .section-header-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .section-number { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gray); }
+    .section-number.needed { color: var(--blush); font-weight: 600; }
+    .section-title { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.3; color: var(--text); }
+    .section-desc, .moment-hint { font-size: .9rem; color: var(--gray); margin-bottom: 10px; }
+
+    .section-body { padding: 10px 20px 18px; }
+    .input-group { margin-bottom: 10px; }
+    .input-label { display: block; font-size: .85rem; color: var(--gray); margin-bottom: 6px; }
+    .input-row { display: flex; gap: 8px; }
+
+    .text-input {
+      flex: 1; width: 100%; padding: 12px 14px; font: inherit; font-size: .95rem; line-height: 1.5;
+      color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 8px;
+    }
+    .text-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    .text-input::placeholder { color: #a39b9e; }
+    textarea.text-input { resize: vertical; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px;
+      padding: 12px 20px; border: 0; border-radius: 8px; font: inherit; font-weight: 600;
+      text-transform: capitalize; text-decoration: none; white-space: nowrap;
+      background: var(--accent); color: #fff; cursor: pointer;
+    }
+    .btn:hover { filter: brightness(.94); }
+    .btn:disabled { opacity: .6; cursor: default; }
+
+    .btn-outline, .btn-outline-yellow {
+      display: inline-flex; align-items: center; min-height: 44px; padding: 12px 20px; font: inherit;
+      background: none; color: var(--accent); border: 1px solid var(--accent); border-radius: 8px; cursor: pointer;
     }
 
-    /* Warm dark radial gradient base — subtle glow at top, settles into the dark warm-gray canvas. */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background: radial-gradient(ellipse at 50% 0%, #2a2222, #1a1818 70%);
-      pointer-events: none;
-      z-index: 0;
+    .search-hint { font-size: .85rem; color: var(--gray); margin-top: 8px; }
+    .search-hint a { color: var(--accent); }
+
+    /* Spotify, YouTube and SoundCloud players: their own colours, can't be restyled. */
+    .embed-area { margin-top: 14px; border-radius: 10px; overflow: hidden; }
+    .embed-area iframe { display: block; width: 100%; border: none; border-radius: 10px; }
+
+    .manual-display { display: none; margin-top: 14px; padding: 14px 16px; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+    .manual-display.visible { display: block; }
+    .manual-tag { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gray); margin-bottom: 6px; }
+    .manual-song { font-family: var(--font-display); font-size: 1.2rem; }
+    .manual-artist { font-size: .9rem; color: var(--gray); }
+
+    .manual-title-area { display: none; margin-top: 12px; padding: 12px 14px; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+    .manual-title-area.visible { display: block; }
+    .manual-title-label { display: block; font-size: .85rem; color: var(--gray); margin-bottom: 6px; }
+    .manual-title-input { width: 100%; padding: 10px 12px; font: inherit; color: var(--text); background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+    .manual-title-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+    .clear-btn {
+      display: none; margin: 10px 0 0 12px; padding: 0; min-height: 28px; background: none; border: 0;
+      font: inherit; font-size: .85rem; color: var(--gray); text-decoration: underline; cursor: pointer;
     }
+    .clear-btn.visible { display: inline-block; }
+    .clear-btn:hover { color: var(--text); }
 
-    /* Noise overlay texture */
-    body::after {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
-      pointer-events: none;
-      z-index: 0;
-      opacity: 0.15;
+    /* ── SAVED PILL ── three states, all set by setSavePill(). */
+    .saved-pill {
+      display: none; margin-top: 10px; padding: 2px 10px; border-radius: 100px;
+      font-size: .72rem; letter-spacing: .08em; text-transform: uppercase;
+      color: var(--blush); border: 1px solid var(--blush);
     }
+    .saved-pill.visible { display: inline-block; }
+    /* In flight: muted, dashed, a slow breathe. */
+    .saved-pill.is-saving { color: var(--gray); border-style: dashed; border-color: var(--gray); animation: pillBreathe 1.2s ease-in-out infinite; }
+    /* Failed: deliberately not the rose "saved" outline. Filled brick red. */
+    .saved-pill.is-error { color: var(--error); background: #FBE9E7; border: 1px solid var(--error); font-weight: 600; }
+    @keyframes pillBreathe { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 
-    /* ── HEADER ── */
-    header {
-      position: relative;
-      z-index: 10;
-      padding: 0 5vw;
-      border-bottom: 1px solid var(--border-rose);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      height: 72px;
-      animation: slideDown 300ms ease both;
+    .remove-btn {
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      min-width: 44px; min-height: 44px; margin: -10px -12px 0 0; padding: 4px;
+      background: none; border: none; font-size: 1rem; line-height: 1; opacity: .35; cursor: pointer;
     }
+    .remove-btn:hover, .remove-btn:focus-visible { opacity: .8; }
 
-    .logo { text-decoration: none; display: flex; align-items: center; }
-    .logo-img { height: 44px; width: auto; }
-
-    .badge {
-      font-size: 0.7rem;
-      font-family: var(--font-body);
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--muted);
-      border: 1px solid var(--border-rose);
-      padding: 4px 12px;
-      border-radius: 100px;
+    .undo-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 20px; font-size: .9rem; color: var(--gray);
+      background: var(--card); border: 1px dashed var(--border); border-radius: 12px;
     }
+    .undo-bar.visible { display: flex; }
+    .undo-btn { min-height: 36px; padding: 4px 14px; font: inherit; font-size: .9rem; color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 8px; cursor: pointer; }
 
-    /* ── HERO ── */
-    .hero {
-      position: relative;
-      z-index: 1;
-      padding: 80px 5vw 60px;
-      max-width: 1100px;
-      margin: 0 auto;
-    }
-
-    .hero-tag {
-      font-size: 0.72rem;
-      font-family: var(--font-body);
-      letter-spacing: 0.3em;
-      text-transform: uppercase;
-      color: var(--blush);
-      margin-bottom: 24px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .hero-tag::before {
-      content: '';
-      display: block;
-      width: 32px;
-      height: 1px;
-      background: linear-gradient(90deg, #B76E79, #F7E7CE);
-    }
-
-    h1 {
-      font-family: var(--font-display);
-      font-size: clamp(2.8rem, 8vw, 6rem);
-      line-height: 0.95;
-      letter-spacing: -0.02em;
-      font-weight: 700;
-      margin-bottom: 32px;
-      color: var(--charcoal);
-    }
-
-    h1 em {
-      font-style: italic;
-      display: block;
-      font-weight: 700;
-      background: linear-gradient(135deg, #B76E79 0%, #F7E7CE 50%, #B76E79 100%);
-      background-size: 200%;
-      background-position: 0% 50%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-
-
-    .hero-desc {
-      max-width: 560px;
-      font-size: clamp(0.95rem, 1.5vw, 1.05rem);
-      line-height: 1.7;
-      color: var(--muted);
-    }
-
-    /* ── DIVIDER ── */
-    .divider {
-      border: none;
-      border-top: 1px solid var(--border-rose);
-      margin: 40px 5vw;
-    }
-
-    /* ── SECTIONS CONTAINER ── */
-    .sections {
-      position: relative;
-      z-index: 1;
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 0 5vw 80px;
-      display: flex;
-      flex-direction: column;
-      gap: 40px;
-    }
-
-    /* ── MUSIC SECTION CARD — glassmorphic ── */
-    /* Each moment's input card. Solid cream matching the brochure card so the dark text + light inputs
-       inside read clearly against the dark page canvas. Blush top-stripe preserved as visual accent. */
-    .music-section {
-      background: var(--brochure-bg);
-      border: 1px solid var(--border-rose);
-      border-top: 1px solid var(--border-strong);
-      border-radius: 16px;
-      overflow: hidden;
-      position: relative;
-      box-shadow: 0 8px 32px rgba(183, 110, 121, 0.08);
-      transition: box-shadow 300ms ease, transform 300ms ease;
-      opacity: 0;
-      animation: fadeUp 500ms ease both;
-    }
-
-    .music-section:hover {
-      box-shadow: 0 12px 40px rgba(183, 110, 121, 0.15);
-      transform: scale(1.005);
-    }
-
-    /* Announcement section: stays dark, just gets rose gold top border */
-    #section-announcement {
-      background: #1a1218 !important;
-      border-color: #2e2a35 !important;
-      border-top-color: var(--blush) !important;
-    }
-    #section-announcement:hover { transform: none; }
-
-    /* Custom audio: attach control + player. Replaces the platform embed when
-       a file is present — the section never shows two players at once. */
-    .audio-attach-row {
-      display: flex; align-items: center; gap: 10px;
-      margin-top: 10px; flex-wrap: wrap;
-    }
+    /* ── CUSTOM AUDIO ── attach control + player. Replaces the platform embed
+       when a file is present, so the section never shows two players. */
+    .audio-attach-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
     .audio-attach-label {
-      font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase;
-      color: var(--muted); cursor: pointer;
-      border: 1px dashed #3a3440; border-radius: 8px;
-      padding: 8px 14px; transition: border-color 0.2s, color 0.2s;
+      display: inline-block; margin: 0; padding: 8px 14px; font-size: .85rem; color: var(--gray);
+      border: 1px dashed var(--border); border-radius: 8px; cursor: pointer;
     }
     .audio-attach-label:hover { border-color: var(--accent); color: var(--accent); }
     .audio-attach-row input[type="file"] { display: none; }
-    .audio-status { font-size: 0.8rem; color: var(--muted); }
-    .audio-status.error { color: #ff6b6b; }
+    .audio-status { font-size: .85rem; color: var(--gray); }
+    .audio-status.error { color: var(--error); }
     .audio-area { display: none; margin-top: 12px; }
     .audio-area.visible { display: block; }
-    .audio-label {
-      font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase;
-      color: var(--accent); margin-bottom: 8px;
-    }
+    .audio-label { margin-bottom: 8px; font-size: .9rem; color: var(--text); }
     .audio-area audio { width: 100%; }
     .audio-actions { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
-    .audio-download { font-size: 0.8rem; color: var(--accent); text-decoration: none; }
-    .audio-download:hover { text-decoration: underline; }
-    .audio-remove {
-      background: none; border: none; color: #888;
-      cursor: pointer; font-size: 0.85rem; padding: 0;
-    }
-    .audio-remove:hover { color: #ff6b6b; }
-    /* When a section has a custom edit, the player leads and the Spotify link
-       is demoted to a labelled backup underneath. Done with flex order rather
-       than moving nodes, so every existing element keeps its place and its
-       handlers. Sections without audio are untouched. */
+    .audio-download { font-size: .85rem; color: var(--accent); }
+    .audio-remove { padding: 0; background: none; border: none; font: inherit; font-size: .85rem; color: var(--gray); cursor: pointer; }
+    .audio-remove:hover { color: var(--error); }
+    /* With a custom edit the player leads and the Spotify link drops to a
+       labelled backup underneath. Done with flex order rather than moving
+       nodes, so every element keeps its place and its handlers. Sections
+       without audio are untouched. */
     .music-section.has-edit .section-body { display: flex; flex-direction: column; }
     .music-section.has-edit .section-body > *                   { order: 5; }
     .music-section.has-edit .section-body > .audio-area         { order: 1; margin-top: 0; }
@@ -262,908 +218,94 @@
     .music-section.has-edit .section-body > .audio-backup-head  { order: 3; }
     .music-section.has-edit .section-body > .audio-backup-why   { order: 3; }
     .music-section.has-edit .section-body > .audio-backup-link  { order: 3; }
+    .audio-backup-head { margin: 16px 0 6px; padding-top: 14px; border-top: 1px dashed var(--border); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gray); }
+    .audio-backup-why { margin-bottom: 10px; font-size: .85rem; color: var(--gray); }
+    /* Quieter, but still a working input: the couple can change the song underneath. */
+    .music-section.has-edit .audio-backup-link .text-input { padding: 9px 12px; font-size: .85rem; color: var(--gray); }
+    .music-section.has-edit .audio-backup-link .btn { min-height: 38px; padding: 9px 15px; font-size: .85rem; opacity: .8; }
 
-    .audio-backup-head {
-      font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase;
-      color: var(--muted); margin: 16px 0 6px;
-      padding-top: 14px; border-top: 1px dashed var(--border-rose);
-    }
-    .audio-backup-why {
-      font-size: 0.76rem; color: var(--muted); line-height: 1.55; margin-bottom: 10px;
-    }
-    /* Quieted, but still a working input — the couple can change the underlying
-       song without going through the DJ. */
-    .music-section.has-edit .audio-backup-link .text-input {
-      background: rgba(0,0,0,0.02); color: var(--muted); font-size: 0.8rem; padding: 9px 13px;
-    }
-    .music-section.has-edit .audio-backup-link .btn {
-      padding: 9px 15px; font-size: 0.8rem; opacity: 0.75;
-    }
-
-    /* Only the name half of the label is editable — the title half is owned by
-       the selection and can change under it when oEmbed resolves. */
     .audio-label-name { outline: none; cursor: text; padding: 1px 3px; border-radius: 4px; }
-    .audio-label-name:hover { text-decoration: underline dotted rgba(183,110,121,0.5); }
-    .audio-label-name:focus {
-      text-decoration: none; background: rgba(255,255,255,0.95);
-      box-shadow: 0 0 0 2px var(--border-rose);
-    }
-    .audio-label-name.empty::before {
-      content: 'Name this edit'; color: var(--muted); font-style: italic;
-    }
+    .audio-label-name:hover { text-decoration: underline dotted var(--gray); }
+    .audio-label-name:focus { text-decoration: none; background: #fff; box-shadow: 0 0 0 2px var(--border); }
+    .audio-label-name.empty::before { content: 'Name this edit'; color: var(--gray); font-style: italic; }
     .audio-label-name.empty:focus::before { content: none; }
 
     .audio-actions.confirming { flex-wrap: wrap; gap: 10px; }
-    .audio-confirm-msg {
-      flex-basis: 100%; font-size: 0.8rem; color: var(--muted); line-height: 1.5;
+    .audio-confirm-msg { flex-basis: 100%; font-size: .85rem; color: var(--gray); }
+    .audio-confirm-yes, .audio-confirm-no { padding: 7px 16px; font: inherit; font-size: .85rem; border-radius: 8px; background: none; cursor: pointer; }
+    .audio-confirm-yes { color: var(--error); border: 1px solid var(--error); }
+    .audio-confirm-yes:hover { background: var(--error); color: #fff; }
+    .audio-confirm-no { color: var(--accent); border: 1px solid var(--accent); }
+    .audio-confirm-no:hover { background: var(--accent); color: #fff; }
+
+    /* ── ADD A CUSTOM MOMENT ── */
+    .add-moment { margin: 4px 0 8px; }
+    .moment-creator { display: none; margin-bottom: 12px; padding: 16px 20px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+    .moment-creator-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .moment-creator-row .text-input { min-width: 200px; }
+    .add-moment-btn {
+      width: 100%; min-height: 44px; padding: 12px 20px; font: inherit; color: var(--gray);
+      background: none; border: 1px dashed var(--border); border-radius: 12px; cursor: pointer;
     }
-    .audio-confirm-yes, .audio-confirm-no {
-      font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase;
-      border-radius: 8px; padding: 7px 16px; cursor: pointer;
-      transition: background 0.2s, border-color 0.2s, color 0.2s;
-    }
-    .audio-confirm-yes {
-      background: none; border: 1px solid #ff6b6b; color: #ff6b6b;
-    }
-    .audio-confirm-yes:hover { background: #ff6b6b; color: #1a1218; }
-    .audio-confirm-no {
-      background: none; border: 1px solid var(--accent); color: var(--accent);
-    }
-    .audio-confirm-no:hover { background: var(--accent); color: #1a1218; }
-    .program-edit-tag {
-      font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase;
-      color: var(--accent); margin-left: 8px; white-space: nowrap;
-    }
-
-    /* Section card stagger via nth-child (covers all 18 fixed + 7 custom slots) */
-    .sections > .music-section:nth-child(1)  { animation-delay: calc(0  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(2)  { animation-delay: calc(1  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(3)  { animation-delay: calc(2  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(4)  { animation-delay: calc(3  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(5)  { animation-delay: calc(4  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(6)  { animation-delay: calc(5  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(7)  { animation-delay: calc(6  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(8)  { animation-delay: calc(7  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(9)  { animation-delay: calc(8  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(10) { animation-delay: calc(9  * 28ms + 500ms); }
-    .sections > .music-section:nth-child(11) { animation-delay: calc(10 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(12) { animation-delay: calc(11 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(13) { animation-delay: calc(12 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(14) { animation-delay: calc(13 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(15) { animation-delay: calc(14 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(16) { animation-delay: calc(15 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(17) { animation-delay: calc(16 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(18) { animation-delay: calc(17 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(19) { animation-delay: calc(18 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(20) { animation-delay: calc(19 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(21) { animation-delay: calc(20 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(22) { animation-delay: calc(21 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(23) { animation-delay: calc(22 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(24) { animation-delay: calc(23 * 28ms + 500ms); }
-    .sections > .music-section:nth-child(25) { animation-delay: calc(24 * 28ms + 500ms); }
-
-    .section-header {
-      padding: 14px 20px;
-      border-bottom: 1px solid var(--border-rose);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .section-header-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .section-number {
-      font-size: 0.65rem;
-      font-family: var(--font-body);
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      background: var(--blush-light);
-      color: var(--charcoal);
-      padding: 3px 10px;
-      border-radius: 100px;
-      display: inline-block;
-    }
-
-    .section-title {
-      font-family: var(--font-display) !important; /* override inline Bodoni Moda refs */
-      font-size: 1.1rem;
-      font-weight: 700;
-      font-style: italic;
-      text-transform: none !important;
-      font-variant: normal !important;
-      letter-spacing: 0.02em;
-      color: var(--blush);
-      margin: 0;
-    }
-
-    .section-desc {
-      font-size: 0.8rem;
-      color: var(--muted);
-      max-width: 360px;
-      line-height: 1.5;
-    }
-
-    /* ── SECTION BODY ── */
-    .section-body { padding: 16px 20px; }
-    .input-group { margin-bottom: 10px; }
-
-    .input-label {
-      font-size: 0.7rem;
-      font-family: var(--font-body);
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 8px;
-      display: block;
-    }
-
-    .input-row { display: flex; gap: 10px; }
-
-    .text-input {
-      flex: 1;
-      background: rgba(255, 255, 255, 0.8);
-      border: 1px solid var(--border-rose);
-      border-radius: 10px;
-      padding: 12px 16px;
-      color: var(--charcoal);
-      font-family: var(--font-body);
-      font-size: 0.9rem;
-      outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-
-    .text-input:focus {
-      border-color: var(--blush);
-      box-shadow: 0 0 0 2px rgba(183, 110, 121, 0.3);
-    }
-
-    .text-input::placeholder { color: var(--muted); font-style: italic; }
-
-    /* ── PRIMARY CTA BUTTONS ── */
-    .btn {
-      background: linear-gradient(135deg, #B76E79 0%, #F7E7CE 50%, #B76E79 100%);
-      background-size: 200%;
-      background-position: 0% 50%;
-      color: #ffffff;
-      border: none;
-      border-radius: 10px;
-      padding: 12px 20px;
-      font-family: var(--font-display);
-      font-size: 0.9rem;
-      letter-spacing: 0.05em;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background-position 300ms ease, box-shadow 300ms ease, transform 300ms ease;
-      box-shadow: 0 4px 16px rgba(183, 110, 121, 0.3);
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 44px;
-    }
-
-    .btn:hover {
-      background-position: 100% 50%;
-      box-shadow: 0 6px 24px rgba(183, 110, 121, 0.45);
-      transform: scale(1.03);
-    }
-
-    .btn-green { /* compat */ }
-
-    /* ── GHOST SECONDARY BUTTONS ── */
-    .btn-outline,
-    .btn-outline-yellow {
-      background: transparent;
-      color: var(--blush);
-      border: 1px solid rgba(183, 110, 121, 0.5);
-      border-radius: 10px;
-      padding: 12px 20px;
-      font-family: var(--font-display);
-      font-size: 0.9rem;
-      cursor: pointer;
-      transition: background 200ms;
-      min-height: 44px;
-      display: inline-flex;
-      align-items: center;
-    }
-
-    .btn-outline:hover,
-    .btn-outline-yellow:hover { background: rgba(183, 110, 121, 0.08); }
-
-    /* ── SEARCH HINT ── */
-    .search-hint {
-      font-size: 0.75rem;
-      color: var(--muted);
-      margin-top: 8px;
-      line-height: 1.5;
-    }
-
-    .search-hint a { color: var(--blush); text-decoration: none; }
-    .search-hint a:hover { text-decoration: underline; }
-
-    /* ── EMBED AREA ── */
-    .embed-area {
-      margin-top: 20px;
-      border-radius: 10px;
-      overflow: hidden;
-      box-shadow: inset 0 2px 8px rgba(183, 110, 121, 0.06);
-    }
-
-    .embed-area iframe {
-      display: block;
-      width: 100%;
-      border: none;
-      border-radius: 10px;
-    }
-
-    /* ── MANUAL DISPLAY ── */
-    .manual-display {
-      display: none; /* JS toggles .visible */
-      background: rgba(255, 255, 255, 0.8);
-      border: 1px solid var(--border-rose);
-      border-radius: 10px;
-      padding: 20px 24px;
-      margin-top: 20px;
-    }
-
-    .manual-display.visible { display: block; }
-
-    .manual-song {
-      font-family: var(--font-display);
-      font-style: italic;
-      font-size: 1.4rem;
-      letter-spacing: 0.05em;
-      color: var(--charcoal);
-      margin-bottom: 4px;
-    }
-
-    .manual-artist { font-size: 0.85rem; color: var(--muted); }
-
-    .manual-tag {
-      font-size: 0.65rem;
-      font-family: var(--font-body);
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--blush);
-      margin-bottom: 10px;
-    }
-
-    /* ── CLEAR BUTTON ── */
-    .clear-btn {
-      display: none; /* JS toggles .visible */
-      font-family: var(--font-body);
-      font-size: 0.65rem;
-      font-weight: 500;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--blush);
-      background: none;
-      border: 1px solid rgba(183, 110, 121, 0.4);
-      padding: 3px 10px;
-      border-radius: 100px;
-      margin-top: 12px;
-      margin-left: 8px;
-      cursor: pointer;
-      transition: background 0.2s;
-      min-height: 28px;
-    }
-
-    .clear-btn.visible { display: inline-block; }
-    .clear-btn:hover { background: rgba(183, 110, 121, 0.1); }
-
-    /* ── SAVED PILL ── */
-    .saved-pill {
-      display: none; /* JS toggles .visible */
-      font-size: 0.65rem;
-      font-family: var(--font-body);
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--blush);          /* rose gold — legible on both glass and dark sections */
-      border: 1px solid var(--border-rose);
-      padding: 3px 10px;
-      border-radius: 100px;
-      margin-top: 12px;
-    }
-
-    .saved-pill.visible { display: inline-block; }
-
-    /* In flight — quieter than "saved": muted text, dashed outline, a slow
-       breathe so it reads as "working" without a spinner. */
-    .saved-pill.is-saving {
-      color: var(--muted);
-      border-style: dashed;
-      border-color: var(--muted);
-      animation: pillBreathe 1.2s ease-in-out infinite;
-    }
-
-    /* Failed — deliberately NOT rose gold. A filled brick-red pill with a solid
-       border, so it can't be mistaken for the rose "saved" outline at a glance,
-       on the cream cards or on the dark announcement card. */
-    .saved-pill.is-error {
-      color: #8E1F1F;
-      background: #FBE9E7;
-      border: 1px solid #8E1F1F;
-      font-weight: 500;
-    }
-
-    @keyframes pillBreathe {
-      0%, 100% { opacity: 1; }
-      50%      { opacity: 0.45; }
-    }
-
-    /* ── REMOVE BUTTON ── */
-    .remove-btn {
-      background: none;
-      border: none;
-      cursor: pointer;
-      font-size: 1rem;
-      opacity: 0.3;
-      transition: opacity 0.2s;
-      padding: 4px;
-      line-height: 1;
-      flex-shrink: 0;
-      min-width: 44px;
-      min-height: 44px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .remove-btn:hover { opacity: 0.8; color: #ff4444; }
-
-    /* ── UNDO BAR ── */
-    .undo-bar {
-      display: none; /* JS toggles .visible */
-      background: rgba(247, 231, 206, 0.3);
-      border: 1px solid var(--border-rose);
-      border-radius: 12px;
-      padding: 14px 20px;
-      font-size: 0.8rem;
-      color: var(--muted);
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .undo-bar.visible { display: flex; }
-
-    .undo-btn {
-      font-size: 0.7rem;
-      font-family: var(--font-body);
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--blush);
-      border: 1px solid rgba(183, 110, 121, 0.4);
-      background: transparent;
-      padding: 4px 14px;
-      border-radius: 100px;
-      cursor: pointer;
-      transition: background 0.2s;
-      min-height: 36px;
-    }
-
-    .undo-btn:hover { background: rgba(183, 110, 121, 0.1); }
-
-    .music-section.removed { display: none; } /* JS relies on this */
-
-    /* ── WEDDING PROGRAM (BROCHURE) ── */
-    .program-wrapper {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      justify-content: center;
-      padding: 80px 5vw;
-      animation: fadeUp 500ms 300ms ease both;
-    }
-
-    .program {
-      width: 100%;
-      max-width: 620px;
-      text-align: center;
-      background: var(--brochure-bg);
-      border: 1px solid var(--border-strong);
-      border-radius: 20px;
-      box-shadow: 0 16px 48px rgba(183, 110, 121, 0.12);
-      padding: 48px 40px;
-    }
-
-    .program-header { margin-bottom: 28px; text-align: center; }
-
-    /* Wraps the announcing prefix + heart-headline-heart row. Sized to its widest child (the row) and
-       centered in .program-header via the header's text-align:center. align-items:flex-start lets the
-       prefix sit at the left edge of the row above, so "Announcing As..." aligns with the start of the
-       headline group rather than the brochure card's far-left edge. */
-    .program-couple-wrap {
-      display: inline-flex;
-      flex-direction: column;
-      align-items: flex-start;
-      text-align: left;
-    }
-
-    .program-couple-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    /* Heart ornaments flanking couple names */
-    .heart-ornament {
-      display: inline-block;
-      margin: 0 10px;
-      vertical-align: middle;
-      opacity: 0;
-      animation: heartFade 500ms 900ms ease both;
-    }
-
-    .heart-ornament svg {
-      width: 18px;
-      height: 18px;
-      stroke: #B76E79;
-      fill: none;
-      stroke-width: 2;
-      stroke-dasharray: 65;
-      stroke-dashoffset: 65;
-      animation: drawHeart 800ms 900ms ease forwards;
-      overflow: visible;
-    }
-
-    /* Couple names / announcement — display showstopper, matches hero "Details for…" heading. Anchor that
-       hyperlinks to #section-announcement so clicking the headline jumps to the announcement input. */
-    .program-couple {
-      font-family: var(--font-display);
-      font-size: clamp(1.75rem, 4vw, 2.75rem);
-      font-weight: 700;
-      font-style: italic;
-      letter-spacing: 0.02em;
-      background: linear-gradient(135deg, #B76E79 0%, #F7E7CE 50%, #B76E79 100%);
-      background-size: 200%;
-      background-position: 50% 50%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      -webkit-text-fill-color: transparent;
-      margin: 8px 0 12px;
-      line-height: 1.15;
-      display: block;
-      text-decoration: none;
-      cursor: pointer;
-      white-space: nowrap;
-      animation: flyUp 700ms 700ms ease both;
-      transition: background-position 600ms ease;
-    }
-
-    /* Hover shimmer: stay centered to keep both ends of long names legible against the light brochure-bg. */
-    .program-couple:hover { background-position: 50% 50%; }
-
-    /* Placeholder state: shown when no announcement is set yet. Dimmed to signal "fill me in" affordance. */
-    .program-couple.is-placeholder { opacity: 0.45; }
-
-    /* "Announcing As..." small lead-in inside the brochure, sits above the program-couple headline.
-       Styled to match .program-category (lavender italic Playfair with 0.1em tracking) so the brochure's
-       two lead-in styles — announcement prefix and section categories — feel visually consistent. */
-    .program-announcing-prefix {
-      display: none;
-      font-family: var(--font-display);
-      font-style: italic;
-      font-size: 0.85rem;
-      font-weight: 400;
-      letter-spacing: 0.1em;
-      color: var(--lavender);
-      text-align: left;
-      /* Nudge past the leading heart-ornament (18px svg + 10px each-side margin = 38px) plus the 0.5rem
-         flex gap between heart and headline, so "Announcing As..." aligns with the first letter of the
-         client name rather than the heart's left edge. */
-      margin: 0 0 2px 2.875rem;
-    }
-
-    .program-title {
-      font-family: var(--font-display);
-      font-style: italic;
-      font-size: 1.3rem;
-      font-weight: 400;
-      color: var(--charcoal);
-      letter-spacing: 0.02em;
-      margin-bottom: 14px;
-    }
-
-    .program-date {
-      font-family: var(--font-body);
-      font-size: 0.8rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 32px;
-    }
-
-    /* Progress — a quiet line under the date: tracked caps plus a hairline
-       bar. Hidden until the saved program has loaded, so it never flashes
-       "0 of 18" before the couple's choices arrive. */
-    .program-progress { margin: -16px auto 28px; text-align: center; }
-    .program-progress[hidden] { display: none; }
-    .program-progress-text {
-      font-family: var(--font-body);
-      font-size: 0.65rem;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-    .program-progress-track {
-      width: 140px;
-      height: 2px;
-      margin: 0 auto;
-      background: var(--border-rose);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .program-progress-fill {
-      height: 100%;
-      width: 0;
-      background: var(--blush);
-      transition: width 500ms ease-out;
-    }
-    .program-progress.is-complete .program-progress-text { color: var(--blush); }
-
-    .program-rule {
-      width: 100%;
-      height: 1px;
-      background: linear-gradient(135deg, #B76E79 0%, #F7E7CE 50%, #B76E79 100%);
-      margin: 0 auto;
-      opacity: 0.5;
-      border: none;
-    }
-
-    /* Rose divider with heart center */
-    .program-rule-thin {
-      position: relative;
-      width: 100%;
-      height: 1px;
-      background: var(--border-rose);
-      margin: 0 auto;
-      border: none;
-      display: block;
-    }
-
-    .program-rule-thin::after {
-      content: '♡';
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: var(--brochure-bg);
-      color: var(--blush);
-      font-size: 0.65rem;
-      padding: 0 6px;
-      opacity: 0.7;
-      line-height: 1;
-    }
-
-    .program-section {
-      padding: 32px 0 28px;
-      opacity: 0;
-      animation: fadeUp 400ms ease both;
-    }
-
-    .program-section:nth-child(1) { animation-delay: 800ms; }
-    .program-section:nth-child(2) { animation-delay: 900ms; }
-    .program-section:nth-child(3) { animation-delay: 1000ms; }
-    .program-section:nth-child(4) { animation-delay: 1100ms; }
-    .program-section:nth-child(5) { animation-delay: 1200ms; }
-    .program-section:nth-child(6) { animation-delay: 1300ms; }
-    .program-section:nth-child(7) { animation-delay: 1400ms; }
-
-    .program-category {
-      font-family: var(--font-display);
-      font-style: italic;
-      font-size: 1rem;
-      font-weight: 400;
-      letter-spacing: 0.1em;
-      color: var(--lavender);
-      margin-bottom: 24px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid rgba(183, 110, 121, 0.15);
-    }
-
-    .program-list {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-
-    .program-list li {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 7px;
-    }
-
-    .program-list li::after { display: none; }
-
-    /* Moment label — upright Playfair Display for the categorical line ("Guest Seating", "Bride Walk", …). */
-    .program-moment {
-      font-family: var(--font-display);
-      font-weight: 400;
-      font-size: 0.85rem;
-      color: var(--charcoal);
-      text-align: center;
-      letter-spacing: 0.03em;
-    }
-
-    /* Song/playlist name — italic Playfair, blush, the content line beneath the moment label. */
-    .program-song {
-      font-family: var(--font-display);
-      font-style: italic;
-      font-weight: 400;
-      color: var(--blush);
-      font-size: 1.15rem;
-      text-align: center;
-    }
-
-    /* Make Selection link with left-to-right underline draw */
-    .program-make-selection {
-      font-family: var(--font-body);
-      font-size: 0.7rem;
-      font-weight: 500;
-      letter-spacing: 0.15em;
-      text-transform: uppercase;
-      color: var(--blush);
-      text-decoration: none;
-      opacity: 0.6;
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 4px 0;
-    }
-
-    .program-make-selection::after {
-      content: '';
-      position: absolute;
-      bottom: 8px;
-      left: 0;
-      width: 0;
-      height: 1px;
-      background: var(--blush);
-      transition: width 300ms ease;
-    }
-
-    .program-make-selection:hover { opacity: 1; }
-    .program-make-selection:hover::after { width: 100%; }
-
-    .program-song-link {
-      color: inherit;
-      text-decoration: none;
-    }
-
-    .program-song-link::after {
-      content: ' ♥';
-      font-size: 0.7rem;
-      color: var(--champagne);
-      vertical-align: middle;
-    }
-
-    .program-song-link:hover { opacity: 0.8; }
-
-    .program-footer {
-      font-family: var(--font-body);
-      font-size: 0.65rem;
-      letter-spacing: 0.3em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-top: 36px;
-      opacity: 0.6;
-    }
+    .add-moment-btn:hover, .add-moment-btn:focus-visible { color: var(--accent); border-color: var(--accent); }
+    .btn-quiet-plain { padding: 0 6px; background: none; border: none; font: inherit; font-size: .9rem; color: var(--gray); cursor: pointer; }
+
+    /* ── SAMPLE PLAYLISTS ── */
+    .samples-head { margin-top: 24px; }
+    .samples-head h2 { font-size: 1.5rem; margin: 0 0 4px; }
+    .samples-head .sub { margin-bottom: 4px; }
+    .samples-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+    .samples-grid .section-header { display: block; }
+
+    /* ── ADDITIONAL NOTES + REPLY ── */
+    .notes-wrap { padding-bottom: 48px; }
+    .admin-reply { display: none; margin: 0 20px 18px; padding: 14px 16px; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
+    .admin-reply-label { margin-bottom: 6px; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+    .admin-reply-text { white-space: pre-wrap; }
+    .admin-reply-time { margin-top: 6px; font-size: .8rem; color: var(--gray); }
 
     /* ── FOOTER ── */
-    footer {
-      position: relative;
-      z-index: 1;
-      border-top: 1px solid var(--border-rose);
-      padding: 32px 5vw;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 16px;
-    }
+    footer { padding-top: 16px; padding-bottom: 32px; border-top: 1px solid var(--border); font-size: .85rem; color: var(--gray); text-align: center; }
 
-    .footer-logo {
-      font-family: var(--font-display);
-      font-style: italic;
-      font-size: 1.2rem;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-    }
-
-    .footer-logo span { color: var(--muted); }
-    .footer-note { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.05em; }
-
-    /* ── MANUAL TITLE ENTRY ── */
-    .manual-title-area {
-      display: none; /* JS toggles .visible */
-      margin-top: 12px;
-      padding: 12px 16px;
-      background: rgba(255, 255, 255, 0.5);
-      border: 1px solid var(--border-rose);
-      border-radius: 10px;
-    }
-
-    .manual-title-area.visible { display: block; }
-
-    .manual-title-label {
-      font-size: 0.72rem;
-      font-family: var(--font-body);
-      color: var(--muted);
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      margin-bottom: 8px;
-      display: block;
-    }
-
-    .manual-title-input {
-      width: 100%;
-      background: rgba(255, 255, 255, 0.8);
-      border: 1px solid var(--border-rose);
-      border-radius: 10px;
-      padding: 10px 12px;
-      color: var(--charcoal);
-      font-family: var(--font-body);
-      font-size: 0.9rem;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-
-    .manual-title-input:focus { border-color: var(--blush); }
-    .manual-title-input::placeholder { color: var(--muted); font-style: italic; }
-
-    /* ── ANIMATIONS ── */
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(20px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    @keyframes slideDown {
-      from { opacity: 0; transform: translateY(-16px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    @keyframes flyUp {
-      from { opacity: 0; transform: translateY(32px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-
-    @keyframes heartFade {
-      from { opacity: 0; transform: scale(0.4); }
-      to   { opacity: 1; transform: scale(1); }
-    }
-
-    @keyframes drawHeart {
-      to { stroke-dashoffset: 0; }
-    }
-
-    .hero-tag  { animation: fadeUp 0.5s ease both; }
-    h1         { animation: fadeUp 0.5s 0.1s ease both; }
-    .hero-desc { animation: fadeUp 0.5s 0.2s ease both; }
-
-    /* ── REDUCED MOTION ── */
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.001ms !important;
-        animation-delay: 0.001ms !important;
-        transition-duration: 0.001ms !important;
-      }
-      .music-section:hover { transform: none !important; }
-      .btn:hover { transform: none !important; }
-      .program-couple:hover { background-position: 0% 50% !important; }
-      /* Ensure hidden-by-default elements still start hidden */
-      .music-section { opacity: 1 !important; }
-      .program-section { opacity: 1 !important; }
-      .heart-ornament { opacity: 1 !important; }
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
     }
 
-    /* ── FONT OVERRIDE: neutralise inline Bodoni Moda / Raleway refs ── */
-    /* These elements have inline font-family pointing to fonts no longer loaded */
-    .sections h2 { font-family: var(--font-display) !important; }
-    #announcement-text { font-family: var(--font-body) !important; }
-    #custom-moments-container ~ div button[onclick*="custom-moment-creator"] {
-      font-family: var(--font-body) !important;
-    }
-
-    /* ── RESPONSIVE ── */
-    @media (max-width: 700px) {
-      .program { padding: 32px 24px; border-radius: 12px; }
-      .music-section { border-radius: 12px; }
-      .heart-ornament svg { width: 14px; height: 14px; }
-      /* Disable per-card stagger on mobile — instant load */
-      .sections > .music-section { animation-delay: 300ms !important; }
-      .steps-inline { flex-direction: column; }
-      .section-header { flex-direction: row; align-items: center; flex-wrap: nowrap; }
-      .section-header-left { flex: 1; min-width: 0; flex-wrap: wrap; }
+    /* On a phone the link box and its button stack. */
+    @media (max-width: 560px) {
       .input-row { flex-direction: column; }
-      .btn { width: 100%; justify-content: center; }
+      .btn { width: 100%; }
+      .program-list li { grid-template-columns: 1fr; gap: 0; }
     }
 
-    /* ── PRINT ── */
-    /* Printing gives the couple their program: the brochure card alone, black
-       on white in Playfair Display. Everything else on the page is a form for
-       making choices (inputs, embeds, upload controls) and means nothing on
-       paper. The lock overlay is hidden too — a couple whose program is
-       finalized is exactly who wants a printout. */
+    /* ── PRINT ── Printing gives the couple their program: the summary card
+       alone, black on white. Everything else is a form for making choices.
+       The lock overlay is hidden too: a couple whose program is finalized is
+       exactly who wants a printout. */
     @media print {
       @page { margin: 0.6in; }
-
       html, body { background: #fff !important; color: #000 !important; }
-      body::before, body::after { display: none !important; }
       body > *:not(.program-wrapper) { display: none !important; }
-      .program-progress { display: none !important; }   /* form status, not program */
-
-      /* No motion, and undo the opacity:0 start states the entrance
-         animations would normally lift. */
-      *, *::before, *::after {
-        animation: none !important;
-        transition: none !important;
-        box-shadow: none !important;
-        text-shadow: none !important;
-      }
-      .program-section, .heart-ornament, .program-couple { opacity: 1 !important; transform: none !important; }
-
-      .program-wrapper { padding: 0; display: block; }
-      .program {
-        max-width: none;
-        background: #fff !important;
-        border: none;
-        border-radius: 0;
-        padding: 0;
-      }
-      .program, .program *, .program *::before, .program *::after { font-family: var(--font-display) !important; color: #000 !important; }
-
-      /* Gradient-clipped headline → plain black type. */
-      .program-couple {
-        background: none !important;
-        -webkit-text-fill-color: #000 !important;
-        white-space: normal;
-      }
-      /* No announcement yet: print nothing rather than the "Announcing As…" prompt. */
+      .program-progress { display: none !important; }
+      *, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; }
+      .program-wrapper { max-width: none; padding: 0; }
+      .program { background: #fff !important; border: none; border-radius: 0; padding: 0; text-align: center; }
+      .program, .program * { font-family: var(--font-display) !important; color: #000 !important; }
+      .program-couple { white-space: normal; font-size: 1.8rem !important; }
+      /* No announcement yet: print nothing rather than the prompt. */
       .program-couple-wrap:has(.program-couple.is-placeholder) { display: none; }
-      .heart-ornament svg { stroke: #000; stroke-dashoffset: 0 !important; }
-
-      /* Gradient rules → hairlines. Backgrounds don't print by default, so
-         rules are drawn as borders. */
-      .program-rule { background: none !important; height: 0; border-top: 1px solid #000; opacity: 1; }
-      .program-rule-thin { background: none !important; height: 0; border-top: 0.5pt solid #000; }
-      .program-rule-thin::after {
-        background: #fff !important;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-        opacity: 1;
-      }
-      .program-category { border-bottom: 0.5pt solid #000; }
-
-      /* Unchosen moments: a blank line, not a "Make Selection" button. */
+      .program-date { display: block; margin: 6px 0 14px; letter-spacing: .1em; text-transform: uppercase; font-size: .85rem; }
+      .program-rule { display: block; border-top: 1px solid #000; }
+      .program-footer { display: block; margin-top: 20px; font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; }
+      .program-section { border-top: none; margin-top: 12px; padding-top: 0; }
+      .program-category { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 0.5pt solid #000; break-after: avoid; page-break-after: avoid; }
+      .program-list li { display: block; padding: 4px 0; break-inside: avoid; page-break-inside: avoid; }
+      .program-moment, .program-song { display: block; }
+      .program-song { font-style: italic; }
+      /* Unchosen moments: a blank line, not a link. */
       .program-make-selection { display: none !important; }
       .program-song:has(.program-make-selection)::before { content: '— —'; }
-      .program-song-link { text-decoration: none; }
-      .program-footer { opacity: 1; }
-
-      /* Tighter rhythm than on screen so a full program fits on as few pages
-         as possible. Sections may split across pages (keeping each one whole
-         left half-empty pages); a moment and its song never split, and a
-         category heading never ends a page alone. */
-      .program-header { margin-bottom: 16px; }
-      .program-date { margin-bottom: 16px; }
-      .program-section { padding: 16px 0 14px; }
-      .program-category { margin-bottom: 12px; padding-bottom: 8px; }
-      .program-list { gap: 10px; }
-      .program-list li { gap: 2px; break-inside: avoid; page-break-inside: avoid; }
-      .program-category { break-after: avoid; page-break-after: avoid; }
-      .program-footer { margin-top: 20px; }
     }
   </style>
 </head>
@@ -1177,22 +319,14 @@
     <div style="margin-top:32px; font-size:0.75rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--blush);"><a href="mailto:hello@chidulyproductions.com" style="color:inherit; text-transform:none; letter-spacing:0.08em; font-size:0.85rem;">hello@chidulyproductions.com</a></div>
   </div>
 
-  <!-- HEADER -->
-  <header>
-    <a href="#" class="logo">
-      <img src="chi-duly-logo.svg" alt="Chi Duly Productions" class="logo-img" />
-    </a>
-    <span class="badge" id="header-badge">Music Selections</span>
-    <a class="badge" id="dj-setup-badge" href="#" target="_blank" rel="noopener"
-       style="display:none; color:var(--blush); border-color:var(--blush); text-decoration:none;"
+  <!-- HEADING -->
+  <header class="page-head">
+    <h1>Music</h1>
+    <p class="sub" id="page-sub">Your wedding music</p>
+    <a class="dj-setup-link" id="dj-setup-badge" href="#" target="_blank" rel="noopener"
+       style="display:none;"
        title="Everything a DJ needs to run this program — crates, audio and notes">DJ Setup Link</a>
   </header>
-
-  <!-- HERO (top — Chi Duly brand + program intro) -->
-  <section class="hero">
-    <p class="hero-tag">Chi Duly Productions</p>
-    <h1><span style="color: #F8F1E9;">Wedding</span> <em id="program-name">Music Program.</em></h1>
-  </section>
 
   <!-- WEDDING PROGRAM -->
   <div class="program-wrapper">
@@ -1272,38 +406,32 @@
 
   </div>
 
-  <hr class="divider" />
-
-  <hr class="divider" />
-
-  <section class="hero">
-    <p class="hero-tag" id="hero-tag">Your Spotify Picks</p>
-    <h1><span style="color: #F8F1E9;">The</span> <em id="client-name">Details.</em></h1>
-
-  </section>
+  <div class="picks-head">
+    <h2>Your picks</h2>
+    <p class="sub">Paste a Spotify, YouTube or SoundCloud link for each moment, then press Upload.</p>
+  </div>
 
   <!-- SECTIONS -->
   <div class="sections">
 
     <!-- GRAND ENTRANCE ANNOUNCEMENT -->
-    <div class="music-section" id="section-announcement" data-section="announcement" style="background:#1a1218; border-color:#2e2a35;">
-      <div class="section-header" style="position:relative; border-bottom-color:#2e2a35;">
+    <div class="music-section" id="section-announcement" data-section="announcement">
+      <div class="section-header">
         <div class="section-header-left">
-          <div class="section-number" style="background:#b06878; color:#fff;">Response Needed</div>
-          <div class="section-title" style="font-family:'Bodoni Moda',serif; font-style:italic; color:#e8c4cc;">Grand Entrance Announcement</div>
+          <div class="section-number needed">Response Needed</div>
+          <div class="section-title">Grand Entrance Announcement</div>
         </div>
       </div>
       <div class="section-body">
-        <div style="font-size:0.8rem; color:#9a8fa0; margin-bottom:14px; letter-spacing:0.05em; font-style:italic;">How would you like to be announced? (e.g. "Mr &amp; Mrs, first names, etc.)</div>
+        <div class="moment-hint">How would you like to be announced? (e.g. "Mr &amp; Mrs, first names, etc.)</div>
         <textarea
           id="announcement-text"
           placeholder="e.g. Mr & Mrs Johnson, or Sierra and Thad..."
-          style="width:100%; min-height:90px; resize:vertical; background:#2a2330; border:1px solid #3e3a45; border-radius:6px; padding:14px 16px; font-family:'Raleway',sans-serif; font-size:0.95rem; color:#f0ecf5; line-height:1.6; outline:none; transition:border-color 0.2s;"
-          oninput="this.style.borderColor='#b06878'"
-          onblur="this.style.borderColor='#3e3a45'"
+          class="text-input"
+          style="min-height:90px;"
         ></textarea>
         <div style="display:flex; justify-content:flex-end; margin-top:10px;">
-          <button class="btn" onclick="saveAnnouncement()" style="background:#b06878; border-color:#b06878; color:#fff;">save</button>
+          <button class="btn" onclick="saveAnnouncement()">save</button>
         </div>
         <div class="saved-pill" id="announcement-saved">✓ Saved</div>
       </div>
@@ -1314,12 +442,12 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Playlist Link</div>
-          <div class="section-title">GUEST SEATING</div>
+          <div class="section-title">Guest Seating</div>
         </div>
         <button class="remove-btn" onclick="removeSection('guest-seating')" id="remove-guest-seating" title="Remove section">🗑</button>
       </div>
       <div class="section-body">
-        <div style="font-size:0.8rem; color:#7a7275; margin-bottom:10px; letter-spacing:0.05em; font-style:italic;">Soft music as your guests arrive for the ceremony</div>
+        <div class="moment-hint">Soft music as your guests arrive for the ceremony</div>
         <div class="input-group">
                     <div class="input-row">
             <input type="text" class="text-input" id="guest-seating-link" placeholder="Playlist link here..." />
@@ -1345,7 +473,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">WEDDING PARTY WALK</div>
+          <div class="section-title">Wedding Party Walk</div>
         </div>
         <button class="remove-btn" onclick="removeSection('wedding-party-walk')" id="remove-wedding-party-walk" title="Remove section">🗑</button>
       </div>
@@ -1375,7 +503,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">BRIDE WALK</div>
+          <div class="section-title">Bride Walk</div>
         </div>
         <button class="remove-btn" onclick="removeSection('bride-walk')" id="remove-bride-walk" title="Remove section">🗑</button>
       </div>
@@ -1405,7 +533,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">RECESSIONAL</div>
+          <div class="section-title">Recessional</div>
         </div>
         <button class="remove-btn" onclick="removeSection('the-kiss')" id="remove-the-kiss" title="Remove section">🗑</button>
       </div>
@@ -1438,7 +566,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">CEREMONY EXIT</div>
+          <div class="section-title">Ceremony Exit</div>
         </div>
         <button class="remove-btn" onclick="removeSection('ceremony-exit')" id="remove-ceremony-exit" title="Remove section">🗑</button>
       </div>
@@ -1468,7 +596,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">WEDDING PARTY ENTRANCE (RECEPTION)</div>
+          <div class="section-title">Wedding Party Entrance (Reception)</div>
         </div>
         <button class="remove-btn" onclick="removeSection('wedding-party-entrance')" id="remove-wedding-party-entrance" title="Remove section">🗑</button>
       </div>
@@ -1498,7 +626,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">GRAND ENTRANCE (RECEPTION)</div>
+          <div class="section-title">Grand Entrance (Reception)</div>
         </div>
         <button class="remove-btn" onclick="removeSection('grand-entrance')" id="remove-grand-entrance" title="Remove section">🗑</button>
       </div>
@@ -1528,7 +656,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">FIRST DANCE</div>
+          <div class="section-title">First Dance</div>
         </div>
         <button class="remove-btn" onclick="removeSection('first-dance')" id="remove-first-dance" title="Remove section">🗑</button>
       </div>
@@ -1559,7 +687,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">FATHER / DAUGHTER</div>
+          <div class="section-title">Father / Daughter</div>
         </div>
         <button class="remove-btn" onclick="removeSection('father-daughter')" id="remove-father-daughter" title="Remove section">🗑</button>
       </div>
@@ -1590,7 +718,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">MOTHER / SON</div>
+          <div class="section-title">Mother / Son</div>
         </div>
         <button class="remove-btn" onclick="removeSection('mother-son')" id="remove-mother-son" title="Remove section">🗑</button>
       </div>
@@ -1621,7 +749,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">ANNIVERSARY DANCE</div>
+          <div class="section-title">Anniversary Dance</div>
         </div>
         <button class="remove-btn" onclick="removeSection('anniversary-dance')" id="remove-anniversary-dance" title="Remove section">🗑</button>
       </div>
@@ -1651,7 +779,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title" style="font-family:'Bodoni Moda',serif; font-style:italic; color:#b06878;">Last Song of the Night</div>
+          <div class="section-title">Last Song of the Night</div>
         </div>
         <button class="remove-btn" onclick="removeSection('last-song-of-the-night')" id="remove-last-song-of-the-night" title="Remove section">🗑</button>
       </div>
@@ -1678,7 +806,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">CAKE CUTTING</div>
+          <div class="section-title">Cake Cutting</div>
         </div>
         <button class="remove-btn" onclick="removeSection('cake-cutting')" id="remove-cake-cutting" title="Remove section">🗑</button>
       </div>
@@ -1708,7 +836,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">SECOND LOOK ENTRANCE</div>
+          <div class="section-title">Second Look Entrance</div>
         </div>
         <button class="remove-btn" onclick="removeSection('second-look-entrance')" id="remove-second-look-entrance" title="Remove section">🗑</button>
       </div>
@@ -1738,7 +866,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">BOUQUET TOSS</div>
+          <div class="section-title">Bouquet Toss</div>
         </div>
         <button class="remove-btn" onclick="removeSection('bouquet-toss')" id="remove-bouquet-toss" title="Remove section">🗑</button>
       </div>
@@ -1768,7 +896,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Song Link</div>
-          <div class="section-title">LAST DANCE (PRIVATE)</div>
+          <div class="section-title">Last Dance (Private)</div>
         </div>
         <button class="remove-btn" onclick="removeSection('last-dance-private')" id="remove-last-dance-private" title="Remove section">🗑</button>
       </div>
@@ -1798,7 +926,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Playlist Link</div>
-          <div class="section-title">COCKTAIL HOUR</div>
+          <div class="section-title">Cocktail Hour</div>
         </div>
         <button class="remove-btn" onclick="removeSection('cocktail-hour')" id="remove-cocktail-hour" title="Remove section">🗑</button>
       </div>
@@ -1828,7 +956,7 @@
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
           <div class="section-number">Playlist Link</div>
-          <div class="section-title">DINNER HOUR</div>
+          <div class="section-title">Dinner Hour</div>
         </div>
         <button class="remove-btn" onclick="removeSection('dinner-hour')" id="remove-dinner-hour" title="Remove section">🗑</button>
       </div>
@@ -1857,13 +985,13 @@
     <div class="music-section playlist-section" id="section-dance-floor" data-section="dance-floor">
       <div class="section-header" style="position:relative;">
         <div class="section-header-left">
-          <div class="section-number" style="background:var(--accent); color:#fff;">Playlist Link</div>
-          <div class="section-title" style="font-family:'Bodoni Moda',serif; font-style:italic; color:#b06878;">Dance Floor Must Plays</div>
+          <div class="section-number">Playlist Link</div>
+          <div class="section-title">Dance Floor Must Plays</div>
         </div>
         <button class="remove-btn" onclick="removeSection('dance-floor')" id="remove-dance-floor" title="Remove section">🗑</button>
       </div>
       <div class="section-body">
-        <div style="font-size:0.8rem; color:#7a7275; margin-bottom:10px; letter-spacing:0.05em; font-style:italic;">Songs you absolutely need to hear on the dance floor</div>
+        <div class="moment-hint">Songs you absolutely need to hear on the dance floor</div>
         <div class="input-group">
           <div class="input-row">
             <input type="text" class="text-input" id="dance-floor-link" placeholder="Playlist link here..." />
@@ -1884,164 +1012,157 @@
     <!-- CUSTOM MOMENTS -->
     <div id="custom-moments-container"></div>
 
-    <div style="margin: 8px 0 32px;">
-      <div id="custom-moment-creator" style="display:none; background:#1a1218; border:1px solid #2e2a35; border-radius:12px; padding:20px 24px; margin-bottom:16px;">
-        <p style="font-size:0.72rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--accent); margin-bottom:10px;">New Custom Moment</p>
-        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-          <input type="text" id="custom-moment-name" placeholder="Moment name (e.g. Concessional)" class="text-input" style="flex:1; min-width:200px;" maxlength="50" />
-          <button class="btn" onclick="createCustomMoment()" style="white-space:nowrap;">+ Add</button>
-          <button onclick="document.getElementById('custom-moment-creator').style.display='none'" style="background:none;border:none;color:#888;cursor:pointer;font-size:0.85rem;">Cancel</button>
+    <div class="add-moment">
+      <div id="custom-moment-creator" class="moment-creator">
+        <label class="input-label" for="custom-moment-name">New custom moment</label>
+        <div class="moment-creator-row">
+          <input type="text" id="custom-moment-name" placeholder="Moment name (e.g. Concessional)" class="text-input" maxlength="50" />
+          <button class="btn" onclick="createCustomMoment()">+ Add</button>
+          <button class="btn-quiet-plain" onclick="document.getElementById('custom-moment-creator').style.display='none'">Cancel</button>
         </div>
       </div>
-      <button onclick="document.getElementById('custom-moment-creator').style.display='block'; document.getElementById('custom-moment-name').focus();"
-        style="background:none; border:1px dashed #3a3540; color:#888; border-radius:10px; padding:12px 20px; width:100%; cursor:pointer; font-family:'Raleway',sans-serif; font-size:0.82rem; letter-spacing:0.15em; text-transform:uppercase; transition:all 0.2s;"
-        onmouseover="this.style.borderColor='#b06878';this.style.color='#b06878';"
-        onmouseout="this.style.borderColor='#3a3540';this.style.color='#888';">
-        + Add Custom Moment
+      <button class="add-moment-btn" onclick="document.getElementById('custom-moment-creator').style.display='block'; document.getElementById('custom-moment-name').focus();">
+        + Add a custom moment
       </button>
     </div>
 
     <!-- SAMPLE PLAYLISTS -->
   <div class="sections">
-    <div style="padding: 0 0 10px;">
-      <p style="font-size: 0.72rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--accent); display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-        <span style="display:block; width:32px; height:1px; background:var(--accent);"></span>
-        Sample Playlists
-      </p>
-      <h2 style="font-family: 'Bodoni Moda', serif; font-size: clamp(2rem, 5vw, 3.5rem); letter-spacing: 0.02em; margin-bottom: 12px;">Sample Playlists: <em style="font-style:italic; color:var(--blush);">Inspiration From Chi Duly.</em></h2>
-      <p style="font-size: 0.95rem; color: #aaa; max-width: 520px; line-height: 1.7;">Browse these curated playlists for inspiration. Each one is crafted for a specific moment in your wedding day.</p>
+    <div class="samples-head">
+      <h2>Sample playlists</h2>
+      <p class="sub">Ideas from Chi Duly, one playlist for each moment of the day.</p>
     </div>
 
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px;">
+    <div class="samples-grid">
 
       <!-- Guest Seating -->
-      <div class="music-section playlist-section" style="animation: fadeUp 0.5s 0.1s ease both;">
+      <div class="music-section playlist-section">
         <div class="section-header">
           <div>
             <div class="section-number">Piano</div>
-            <div class="section-title">GUEST SEATING</div>
+            <div class="section-title">Guest Seating</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/5bDqffajPvlIh4hOj98LHm?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- Guest Seating — vocal. Sits immediately after the piano card so the
            two guest-seating options render side by side in the grid. -->
-      <div class="music-section playlist-section" style="animation: fadeUp 0.5s 0.2s ease both;">
+      <div class="music-section playlist-section">
         <div class="section-header">
           <div>
             <div class="section-number">Vocal</div>
-            <div class="section-title">GUEST SEATING</div>
+            <div class="section-title">Guest Seating</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/7eDrLKGCPZSEHGaDkCpqBr?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- Bride Walk -->
-      <div class="music-section playlist-section" style="animation: fadeUp 0.5s 0.3s ease both;">
+      <div class="music-section playlist-section">
         <div class="section-header">
           <div>
             <div class="section-number">Bride Walk</div>
-            <div class="section-title">PROCESSIONAL</div>
+            <div class="section-title">Processional</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/7aXX5l7rERxHjNQQ6pH0oU?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- The Kiss -->
-      <div class="music-section playlist-section" style="animation: fadeUp 0.5s 0.4s ease both;">
+      <div class="music-section playlist-section">
         <div class="section-header">
           <div>
             <div class="section-number">The Kiss</div>
-            <div class="section-title">RECESSIONAL</div>
+            <div class="section-title">Recessional</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/4q6IfgGjGcyT08pUarKvIU?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- Cocktails / Dinner -->
-      <div class="music-section playlist-section" style="animation: fadeUp 0.5s 0.5s ease both;">
+      <div class="music-section playlist-section">
         <div class="section-header">
           <div>
             <div class="section-number">Reception</div>
-            <div class="section-title">COCKTAILS / DINNER</div>
+            <div class="section-title">Cocktails / Dinner</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/7bqYmeP2kG21g4kFS3sZaV?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- The Grand Entrance — reception, not a ceremony walk. Sits after
            cocktails/dinner to match sectionProgramMap's reception order. -->
-      <div class="music-section playlist-section" style="animation: fadeUp 0.5s 0.6s ease both;">
+      <div class="music-section playlist-section">
         <div class="section-header">
           <div>
             <div class="section-number">Wedding Party / Bride Entry</div>
-            <div class="section-title">THE GRAND ENTRANCE</div>
+            <div class="section-title">The Grand Entrance</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/3JykspfC1ZPqR39C3SPOCC?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- Parent Dances -->
-      <div class="music-section playlist-section" style="animation: fadeUp 0.5s 0.7s ease both;">
+      <div class="music-section playlist-section">
         <div class="section-header">
           <div>
             <div class="section-number">Family Moments</div>
-            <div class="section-title">PARENT DANCES</div>
+            <div class="section-title">Parent Dances</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/4o8s1TLyCh0i26Viu52XOv?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- First Dance -->
-      <div class="music-section" style="animation: fadeUp 0.5s 0.8s ease both;">
+      <div class="music-section">
         <div class="section-header">
           <div>
             <div class="section-number">For The First Time</div>
-            <div class="section-title">FIRST DANCE</div>
+            <div class="section-title">First Dance</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/6YJhZXhoILFsq1ym2FW4Or?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- Cake Cutting -->
-      <div class="music-section" style="animation: fadeUp 0.5s 0.9s ease both;">
+      <div class="music-section">
         <div class="section-header">
           <div>
             <div class="section-number">Celebration</div>
-            <div class="section-title">CAKE CUTTING</div>
+            <div class="section-title">Cake Cutting</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/6w2hKkwg7hSfgYOkCXy9N2?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
 
       <!-- Bouquet Toss -->
-      <div class="music-section" style="animation: fadeUp 0.5s 1.0s ease both;">
+      <div class="music-section">
         <div class="section-header">
           <div>
             <div class="section-number">Flowers</div>
-            <div class="section-title">BOUQUET TOSS</div>
+            <div class="section-title">Bouquet Toss</div>
           </div>
         </div>
-        <div class="section-body" style="padding: 20px 24px;">
+        <div class="section-body">
           <iframe src="https://open.spotify.com/embed/playlist/1IxRwbEYbESkPYim10N3wP?utm_source=generator&theme=0" width="100%" height="152" frameborder="0" allowtransparency="true" allow="encrypted-media"></iframe>
         </div>
       </div>
@@ -2051,31 +1172,30 @@
 
 
   <!-- ADDITIONAL NOTES -->
-  <div style="position: relative; z-index: 1; max-width: 1100px; margin: 0 auto; padding: 0 5vw 80px;">
+  <div class="notes-wrap">
     <div class="music-section">
       <div class="section-header">
         <div>
           <div class="section-number">Additional Notes</div>
-          <div class="section-title">ANYTHING ELSE?</div>
+          <div class="section-title">Anything else?</div>
         </div>
       </div>
       <div class="section-body">
-        <textarea class="text-input" id="additional-notes" placeholder="Questions, changes, or anything you'd like to discuss..." style="width:100%; min-height: 160px; resize: vertical; line-height: 1.6;"></textarea>
+        <textarea class="text-input" id="additional-notes" placeholder="Questions, changes, or anything you'd like to discuss..." style="min-height: 160px;"></textarea>
         <div class="saved-pill" id="additional-saved">✓ Saved</div>
       </div>
       <!-- Admin Reply -->
-      <div id="admin-reply-display" style="display:none; margin-top:16px; padding:20px; background:#1a1720; border:1px solid #3e3a45; border-radius:8px;">
-        <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.15em; color:var(--accent); margin-bottom:8px;">Reply from Chi Duly</div>
-        <div id="admin-reply-text" style="color:#f0ecf5; line-height:1.6; white-space:pre-wrap;"></div>
-        <div id="admin-reply-time" style="font-size:0.75rem; color:var(--muted); margin-top:8px;"></div>
+      <div id="admin-reply-display" class="admin-reply">
+        <div class="admin-reply-label">Reply from Chi Duly</div>
+        <div id="admin-reply-text" class="admin-reply-text"></div>
+        <div id="admin-reply-time" class="admin-reply-time"></div>
       </div>
     </div>
   </div>
 
   <!-- FOOTER -->
   <footer>
-    <div class="footer-logo">Chi Duly <span>Productions</span></div>
-    <div class="footer-note">© 2026 Chi Duly Productions · All rights reserved</div>
+    Chi Duly Productions
   </footer>
 
   <script>
@@ -2184,12 +1304,7 @@
     function applyPersonalization() {
       if (name) {
         const decoded = decodeURIComponent(name);
-        document.getElementById('hero-tag').textContent = decoded + "'s Spotify Picks";
-        document.getElementById('client-name').innerHTML = '<span style="color:#F8F1E9; font-style:normal;">Details for </span>' + esc(decoded) + '.';
-        const programNameEl = document.getElementById('program-name');
-        if (programNameEl) {
-          programNameEl.innerHTML = '<span style="color:#F8F1E9; font-style:normal;">Music Program for </span>' + esc(decoded) + '.';
-        }
+        document.getElementById('page-sub').textContent = decoded;
         document.title = decoded + "'s Music Selections | Chi Duly Productions";
       }
       // Brochure headline starts in placeholder state. loadSelections() may overwrite via updateAnnouncingAs().
@@ -2197,6 +1312,8 @@
       if (dateParam) {
         const d = new Date(dateParam + 'T00:00:00');
         document.getElementById('program-date').textContent = formatWeddingDate(d);
+        const sub = document.getElementById('page-sub');
+        if (name && formatWeddingDate(d)) sub.textContent += ' · ' + formatWeddingDate(d);
       }
     }
 
@@ -2299,7 +1416,7 @@
         const song = item.querySelector('.program-song');
         if (!sectionProgramMap[sectionId] || !song) return;
         if (song.textContent.trim() === '— —') {
-          song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make Selection</a>';
+          song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Not picked yet</a>';
         }
       });
     }
@@ -2523,9 +1640,9 @@
         const extracted = extractSpotifyId(url);
         if (!extracted) {
           if (!silent) {
-            linkInput.style.borderColor = '#ff4444';
+            linkInput.style.borderColor = 'var(--error)';
             linkInput.placeholder = 'Invalid Spotify link';
-            setTimeout(() => { linkInput.style.borderColor = '#333'; linkInput.placeholder = 'Paste song link here (Spotify, YouTube, SoundCloud...)'; }, 3000);
+            setTimeout(() => { linkInput.style.borderColor = ''; linkInput.placeholder = 'Paste song link here (Spotify, YouTube, SoundCloud...)'; }, 3000);
           }
           return;
         }
@@ -2540,8 +1657,8 @@
         const ytId = extractYouTubeId(url);
         if (!ytId) {
           if (!silent) {
-            linkInput.style.borderColor = '#ff4444';
-            setTimeout(() => { linkInput.style.borderColor = '#333'; }, 3000);
+            linkInput.style.borderColor = 'var(--error)';
+            setTimeout(() => { linkInput.style.borderColor = ''; }, 3000);
           }
           return;
         }
@@ -2903,7 +2020,7 @@
       // Reset brochure entry to "Make Selection"
       const clearedSong = brochureSong(sectionId);
       if (clearedSong && sectionProgramMap[sectionId]) {
-        clearedSong.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make Selection</a>';
+        clearedSong.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Not picked yet</a>';
         clearedSong.style.color = '';
       }
 
@@ -3759,7 +2876,7 @@
           <div class="section-header" style="position:relative;">
             <div class="section-header-left">
               <div class="section-number">Song Link</div>
-              <div class="section-title" style="font-family:'Bodoni Moda',serif;font-style:italic;color:#b06878;">${esc(label)}</div>
+              <div class="section-title">${esc(label)}</div>
             </div>
             <button class="remove-btn" onclick="removeSection(${jsArg(id)})" id="remove-${esc(id)}" title="Remove section">🗑</button>
           </div>
