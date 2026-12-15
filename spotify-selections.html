@@ -2954,7 +2954,13 @@
       moment.textContent = label;
       const song = document.createElement('span');
       song.className = 'program-song';
-      song.textContent = '— —';
+      // Same "Not picked yet" link the standard moments get from
+      // initMakeSelectionLinks, which runs before custom moments exist.
+      const pick = document.createElement('a');
+      pick.className = 'program-make-selection';
+      pick.href = '#section-' + id;
+      pick.textContent = 'Not picked yet';
+      song.appendChild(pick);
       li.appendChild(moment);
       li.appendChild(song);
 
