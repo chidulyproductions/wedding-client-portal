@@ -39,3 +39,26 @@ export function estimatePayload({ label, total, deposit }) {
   if (d > t) return { ok: false, error: "The deposit can't be more than the total." };
   return { ok: true, row: { label: l, total: t, deposit: d } };
 }
+
+// A package's line items as the page shows them: each item's amount is qty ×
+// price (Wave's own line totals have any discount spread across them, which
+// reads oddly), then the discounts on their own lines. The rows come from the
+// database, so anything that isn't a sensible number is dropped, not shown as NaN.
+const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : Number.isFinite(Number(v)) && v !== "" && v !== null ? Number(v) : null);
+const cents = (n) => Math.round(n * 100) / 100;
+export function lineItems(estimate) {
+  const items = (Array.isArray(estimate?.items) ? estimate.items : [])
+    .filter((i) => i && typeof i === "object" && num(i.qty) !== null && num(i.unitPrice) !== null)
+    .map((i) => ({
+      name: String(i.name || i.description || "").trim() || "Item",
+      description: i.name ? String(i.description || "").trim() : "",
+      qty: num(i.qty),
+      unitPrice: num(i.unitPrice),
+      amount: cents(num(i.qty) * num(i.unitPrice)),
+    }));
+  const discounts = (Array.isArray(estimate?.discounts) ? estimate.discounts : [])
+    .filter((d) => d && typeof d === "object" && num(d.amount) !== null && num(d.amount) !== 0)
+    .map((d) => ({ name: String(d.name ?? "").trim() || "Discount", amount: cents(num(d.amount)) }));
+  const subtotal = cents(items.reduce((s, i) => s + i.amount, 0));
+  return { items, discounts, subtotal };
+}

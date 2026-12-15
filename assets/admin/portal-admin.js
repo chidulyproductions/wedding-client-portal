@@ -49,7 +49,8 @@ function openDialog(d) {
   if (!d.open) d.showModal();
 }
 
-window.openPortalPanel = async function openPortalPanel(clientId) {
+// waveFlash: what the last Wave pull reported, shown again after the redraw.
+window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = null) {
   const d = dlg();
   d.replaceChildren(el("p", { textContent: "Loading…" }));
   openDialog(d);
@@ -184,7 +185,8 @@ window.openPortalPanel = async function openPortalPanel(clientId) {
   d.replaceChildren(
     el("h2", { textContent: `${client.name} · portal ${client.portal_on ? "ON" : "off"}` }), sw,
     el("h3", { textContent: "Venue" }), venue, saveVenue,
-    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], status, refresh }),
+    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], status, refresh, waveFlash,
+      reopen: (flash) => window.openPortalPanel(clientId, flash) }),
     el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, newRole, addMember,
     el("h3", { textContent: "To-dos" }), ...todoRows,
     el("div", {}, tBody, tOwner, el("label", {}, tPrivate, " private"), tDue, addTodo),

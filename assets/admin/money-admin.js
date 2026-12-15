@@ -7,7 +7,7 @@ import { formatUSD, lineAmount, markPaidChanges, orderLines, paymentPayload } fr
 const STAGES = [["quoted", "Quoted"], ["booked", "Booked"], ["closed", "Closed"]];
 const KINDS = [["deposit", "Deposit"], ["balance", "Balance"], ["extra", "Extra"]];
 
-export function moneySections({ sb, el, note, client, clientId, estimates, payments, status, refresh }) {
+export function moneySections({ sb, el, note, client, clientId, estimates, payments, status, refresh, waveFlash, reopen }) {
   const say = (text, isError = false) => status.replaceChildren(note(text, isError));
   const btn = (text, onClick) => el("button", { className: "action-btn", textContent: text, on: { click: onClick } });
   const options = (pairs, current) => pairs.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === current }));
@@ -20,6 +20,36 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
     if (error) return say(error.message, true);
     refresh();
   });
+
+  // ── Pull from Wave (Edge Function wave-sync) ──
+  // The function checks the Wave customer against the wedding and asks first
+  // when they don't match; it never emails anyone.
+  const waveStatus = el("div");
+  const flash = (lines) => waveStatus.replaceChildren(...lines.map(([t, isErr]) => note(t, isErr)));
+  if (waveFlash) flash(waveFlash);
+  let pulling = false; // Enter twice must not start two pulls
+  async function pullWave(number, button, confirmed = false, waveId = null) {
+    number = String(number || "").trim();
+    if (pulling && !confirmed) return;
+    if (!number) return flash([["Type the Wave invoice or estimate number.", true]]);
+    if (button) button.disabled = true;
+    pulling = true;
+    flash([[`Pulling #${number} from Wave…`]]);
+    const { data, error } = await sb.functions.invoke("wave-sync", { body: { clientId, number, confirm: confirmed, waveId } });
+    if (error) {
+      const body = await error.context?.json?.().catch(() => null);
+      if (body?.needsConfirm && confirm(`${body.error} Pull it into ${client.name} anyway?`)) return pullWave(number, button, true, waveId);
+      if (button) button.disabled = false;
+      pulling = false;
+      return flash([[body?.error || error.message || "The pull failed.", true]]);
+    }
+    const what = `${data.kind === "invoice" ? "Invoice" : "Estimate"} #${data.number}: ${formatUSD(data.total)}`;
+    const done = [[`Pulled ${what}${data.lines ? `, ${data.lines} payment line${data.lines === 1 ? "" : "s"}` : ""}${data.chosen ? ", set as their package" : ""}.`]];
+    reopen([...done, ...(data.warnings || []).map((w) => [w, true])]);
+  }
+  const waveNumber = el("input", { type: "text", placeholder: "Wave invoice or estimate #", maxLength: 40, style: "width:200px" });
+  const pullBtn = btn("Pull from Wave", (ev) => pullWave(waveNumber.value, ev.target));
+  waveNumber.addEventListener("keydown", (ev) => { if (ev.key === "Enter") pullWave(waveNumber.value, pullBtn); });
 
   // ── Estimates ──
   async function openPdf(path) {
@@ -46,7 +76,9 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
     const row = el("div", { className: "todo-row" });
     const chosen = client.chosen_estimate_id === e.id;
     const view = () => row.replaceChildren(
-      el("span", { textContent: `${chosen ? "✓ " : ""}${e.label} · ${formatUSD(e.total)} · deposit ${formatUSD(e.deposit)}` }),
+      el("span", { textContent: `${chosen ? "✓ " : ""}${e.label} · ${formatUSD(e.total)} · deposit ${formatUSD(e.deposit)}` +
+        (e.wave_number ? ` · Wave ${e.wave_kind === "invoice" ? "invoice" : "estimate"} #${e.wave_number}` : "") }),
+      ...(e.wave_number ? [btn("Pull again", (ev) => pullWave(e.wave_number, ev.target, false, e.wave_id))] : []),
       e.pdf_path ? btn("PDF", () => openPdf(e.pdf_path)) : el("span", { textContent: " (no PDF)" }),
       chosen
         ? btn("Clear pick", async () => {
@@ -197,6 +229,7 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
   return [
     el("h3", { textContent: "Stage" }), stage, saveStage,
     el("h3", { textContent: "Estimates" }),
+    el("div", {}, waveNumber, pullBtn), waveStatus,
     client.chosen_at ? el("p", { textContent: `Chosen ${new Date(client.chosen_at).toLocaleString()}${client.chosen_by ? " by " + client.chosen_by : ""}` }) : null,
     ...estimateRows,
     el("div", {}, eFile, eLabel, eTotal, eDeposit, addEstimate),

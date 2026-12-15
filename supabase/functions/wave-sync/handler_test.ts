@@ -1,0 +1,136 @@
+import { assertEquals } from "jsr:@std/assert@1";
+import { handle, type Deps } from "./handler.ts";
+import { normalize } from "./wave.ts";
+import { INVOICE_NODE } from "./fixtures.ts";
+
+const CID = "00000000-0000-0000-0000-0000000000c1";
+const DOC = normalize(INVOICE_NODE, "invoice"); // Ana Smith and Ben Jones, $3,000, $1,500 paid
+
+function deps(over: Partial<Deps> = {}) {
+  const log: string[] = [];
+  const d: Deps = {
+    isAdmin: async (t) => t === "admin-token",
+    getClient: async (id) => (id === CID ? { id, name: "Ana & Ben", chosen_estimate_id: null } : null),
+    findDoc: async (n) => (n === "270101" ? DOC : null),
+    load: async () => ({ estimates: [], payments: [] }),
+    usedElsewhere: async () => false,
+    storePdf: async () => { log.push("storePdf"); return `${CID}/new.pdf`; },
+    removePdf: async (p) => { log.push("removePdf " + p); },
+    saveEstimate: async (_c, id, row) => { log.push(`saveEstimate ${id} pdf=${row.pdf_path ?? "-"}`); return id ?? "e-new"; },
+    choose: async (_c, id) => { log.push("choose " + id); return true; },
+    saveLine: async (_c, id, row) => { log.push(`saveLine ${id} ${row.kind}`); },
+    ...over,
+  };
+  return { d, log };
+}
+const req = (body: unknown, token = "admin-token") =>
+  new Request("http://x/wave-sync", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+
+Deno.test("admins only", async () => {
+  const { d, log } = deps();
+  assertEquals((await handle(req({ clientId: CID, number: "270101" }, "couple-token"), d)).status, 403);
+  assertEquals((await handle(new Request("http://x", { method: "POST", body: "{}" }), d)).status, 403);
+  assertEquals(log, []);
+});
+
+Deno.test("bad input", async () => {
+  const { d } = deps();
+  assertEquals((await handle(req({ clientId: "nope", number: "1" }), d)).status, 400);
+  assertEquals((await handle(req({ clientId: CID, number: "  " }), d)).status, 400);
+  assertEquals((await handle(req({ clientId: "00000000-0000-0000-0000-000000000000", number: "1" }), d)).status, 404);
+  assertEquals((await handle(new Request("http://x", { method: "GET" }), d)).status, 405);
+});
+
+Deno.test("unknown number and Wave down change nothing", async () => {
+  const { d, log } = deps({ findDoc: async () => { throw new Error("Wave answered 500"); } });
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(r.status, 502);
+  assertEquals((await handle(req({ clientId: CID, number: "999" }), deps().d)).status, 404);
+  assertEquals(log, []);
+});
+
+Deno.test("another couple's invoice needs confirming", async () => {
+  const { d, log } = deps({ getClient: async (id) => ({ id, name: "Cy & Di", chosen_estimate_id: null }) });
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(r.status, 409);
+  assertEquals((await r.json()).needsConfirm, true);
+  assertEquals(log, []);
+  assertEquals((await handle(req({ clientId: CID, number: "270101", confirm: true }), d)).status, 200);
+});
+
+Deno.test("full pull: PDF, estimate, pick, then lines, in that order", async () => {
+  const { d, log } = deps();
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  const body = await r.json();
+  assertEquals(r.status, 200);
+  assertEquals([body.kind, body.estimateId, body.lines, body.chosen, body.label], ["invoice", "e-new", 2, true, "Your package"]);
+  assertEquals(log, ["storePdf", `saveEstimate null pdf=${CID}/new.pdf`, "choose e-new", "saveLine null deposit", "saveLine null balance"]);
+});
+
+Deno.test("a re-pull with a changed document swaps the PDF and drops the old file", async () => {
+  const { d, log } = deps({
+    getClient: async (id) => ({ id, name: "Ana & Ben", chosen_estimate_id: "e1" }),
+    load: async () => ({ estimates: [{ id: "e1", label: "Your package", total: 3000, deposit: 1500, sort: 1, pdf_path: "old.pdf", wave_id: "inv-1", wave_kind: "invoice", wave_modified_at: "2020-01-01T00:00:00Z" }], payments: [] }),
+  });
+  await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(log.slice(0, 3), ["storePdf", `saveEstimate e1 pdf=${CID}/new.pdf`, "removePdf old.pdf"]);
+});
+
+Deno.test("a PDF that won't copy is a warning, not a failure", async () => {
+  const { d, log } = deps({ storePdf: async () => { throw new Error("403"); } });
+  const body = await (await handle(req({ clientId: CID, number: "270101" }), d)).json();
+  assertEquals(body.ok, true);
+  assertEquals(body.warnings.length, 1);
+  assertEquals(log[0], "saveEstimate null pdf=-");
+});
+
+Deno.test("a failed estimate save removes the new PDF and reports", async () => {
+  const { d, log } = deps({ saveEstimate: async () => { throw new Error("constraint"); } });
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(r.status, 500);
+  assertEquals(log, ["storePdf", `removePdf ${CID}/new.pdf`]);
+});
+
+Deno.test("a failed line save says to pull again", async () => {
+  const { d } = deps({ saveLine: async () => { throw new Error("boom"); } });
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(r.status, 500);
+  assertEquals((await r.json()).error.includes("Pull again"), true);
+});
+
+Deno.test("a document already in another wedding is refused", async () => {
+  const { d, log } = deps({ usedElsewhere: async () => true });
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(r.status, 409);
+  assertEquals(log, []);
+});
+
+Deno.test("Pull again refuses a number that now means another document", async () => {
+  const { d, log } = deps();
+  const r = await handle(req({ clientId: CID, number: "270101", waveId: "inv-OLD" }), d);
+  assertEquals(r.status, 409);
+  assertEquals(log, []);
+  assertEquals((await handle(req({ clientId: CID, number: "270101", waveId: "inv-1" }), d)).status, 200);
+});
+
+Deno.test("a database read failure is a clear error, not a bare 500", async () => {
+  const { d, log } = deps({ load: async () => { throw new Error("db down"); } });
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(r.status, 500);
+  assertEquals((await r.json()).error.includes("Nothing was changed"), true);
+  assertEquals(log, []);
+});
+
+Deno.test("if the couple picks meanwhile, no payment lines are written", async () => {
+  const { d, log } = deps({ choose: async () => false });
+  const body = await (await handle(req({ clientId: CID, number: "270101" }), d)).json();
+  assertEquals([body.lines, body.chosen], [0, false]);
+  assertEquals(log.some((l) => l.startsWith("saveLine")), false);
+});
+
+Deno.test("a failed PDF copy keeps the old modified time so the next pull retries", async () => {
+  let saved: Record<string, unknown> = {};
+  const { d } = deps({ storePdf: async () => { throw new Error("x"); }, saveEstimate: async (_c, _i, row) => { saved = row; return "e"; } });
+  await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals("wave_modified_at" in saved, false);
+});
