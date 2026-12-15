@@ -1,12 +1,14 @@
-// Fails if a page that build.sh copies references a local file that is not in dist/.
+// Fails if a page that build.sh copies references a local file that is not in dist/,
+// or if a page or our own module still points at a path outside /v/<hash>/.
 // Cloudflare serves only dist/, so a missing file works locally and breaks live.
+// Usage: node scripts/check-dist.js [dist folder]
 const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..");
-const dist = path.join(root, "dist");
+const dist = path.resolve(process.argv[2] || path.join(root, "dist"));
 const pages = fs.readdirSync(dist).filter((f) => f.endsWith(".html"));
 const missing = [];
-const { unversionedRefs } = require("./version-assets.js");
+const { unversionedRefs, rewriteTargets } = require("./version-assets.js");
 const versions = fs.existsSync(path.join(dist, "v")) ? fs.readdirSync(path.join(dist, "v")) : [];
 if (versions.length !== 1) {
   console.error(`dist/v/ should hold exactly one versioned folder, found: ${versions.join(", ") || "none"}`);
@@ -14,8 +16,9 @@ if (versions.length !== 1) {
 }
 const vdir = path.join(dist, "v", versions[0]);
 const unversioned = [];
-function noUnversioned(text, from) {
-  for (const ref of unversionedRefs(text)) unversioned.push(`${path.relative(dist, from)} -> ${ref}`);
+for (const f of rewriteTargets(dist, vdir)) {
+  if (!fs.existsSync(f)) continue;
+  for (const ref of unversionedRefs(fs.readFileSync(f, "utf8"))) unversioned.push(`${path.relative(dist, f)} -> ${ref}`);
 }
 
 function check(ref, from) {
@@ -32,19 +35,17 @@ function check(ref, from) {
 for (const page of pages) {
   const file = path.join(dist, page);
   const html = fs.readFileSync(file, "utf8");
-  noUnversioned(html, file);
   for (const m of html.matchAll(/<(?:script|link|img|source|audio|video)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) check(m[1], file);
   for (const m of html.matchAll(/\bimport\s*(?:[^'"()]*?\bfrom\s*)?\(?\s*["']([^"']+)["']/g)) check(m[1], file);
 }
 (function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
-    // Vendored libraries (assets/vendor) are third-party builds with their own
-    // dynamic imports; only our own code is checked.
-    if (e.isDirectory()) { if (path.relative(vdir, f) !== path.join("assets", "vendor")) walk(f); }
+    // Vendored libraries stay in dist/assets/vendor, outside this walk: they are
+    // third-party builds with their own dynamic imports.
+    if (e.isDirectory()) walk(f);
     else if (f.endsWith(".js")) {
       const js = fs.readFileSync(f, "utf8");
-      noUnversioned(js, f);
       for (const m of js.matchAll(/\bimport\s*(?:[^'"()]*?\bfrom\s*)?\(?\s*["']([^"']+)["']/g)) check(m[1], f);
     }
   }
@@ -53,11 +54,11 @@ for (const page of pages) {
 // setup.html hands these to pdf.js by folder, which no regex above can see.
 for (const f of ["pdf.worker.min.js", "wasm/jbig2.wasm", "wasm/openjpeg.wasm", "wasm/qcms_bg.wasm",
   "standard_fonts/FoxitSerif.pfb", "cmaps/LICENSE", "iccs/CGATS001Compat-v2-micro.icc"]) {
-  check(`/v/${versions[0]}/assets/vendor/pdfjs-6.5.438/` + f, path.join(dist, "setup.html"));
+  check("/assets/vendor/pdfjs-6.5.438/" + f, path.join(dist, "setup.html"));
 }
 
 if (unversioned.length) {
-  console.error("These still point at unversioned paths, which the 4-hour browser cache can serve stale:\n  " + unversioned.join("\n  "));
+  console.error("These point outside /v/<hash>/, so they 404 (scripts live only there now; see scripts/version-assets.js):\n  " + unversioned.join("\n  "));
   process.exit(1);
 }
 if (missing.length) {

@@ -8,3 +8,7 @@
 # changes them uses a new folder, so they can be kept for a year.
 /v/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Vendored libraries: the folder name carries the version (pdfjs-6.5.438).
+/assets/vendor/*
+  Cache-Control: public, max-age=31536000, immutable

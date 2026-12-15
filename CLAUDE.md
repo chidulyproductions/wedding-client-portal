@@ -90,10 +90,15 @@ pgTAP tests in `supabase/tests/database/`); `supabase/migrations-applied/` is th
 - **Scripts and styles are served from `/v/<content hash>/`.** The chiduly.com zone gives every `.js`
   file a 4-hour browser cache that `_headers` can't shorten, so with fixed URLs a returning visitor
   got an old module next to a new one after a deploy. `scripts/version-assets.js` (run by `build.sh`)
-  moves `assets/` and `portal-helpers.js` into `dist/v/<hash>/` and rewrites every `"/assets/…"`
-  reference in pages and our own modules; `check-dist.js` fails on any reference it missed. In source,
-  keep writing `/assets/…` (absolute) or `./x.js` (relative): both end up versioned. A path built
-  at runtime (string concatenation) is not rewritten.
+  moves `assets/` (all but `vendor/`) and `portal-helpers.js` into `dist/v/<hash>/` and rewrites every
+  `"/assets/…"` reference in pages and our own modules; `check-dist.js`, run at the end of the build,
+  fails it on any reference it missed. `assets/vendor/` stays put (its folders carry their version,
+  and pdf.js reloads its worker and wasm for every PDF), so a new library version needs a new folder. In source,
+  keep writing `/assets/…` right after a quote, backtick or `(`, or `./x.js` (relative): both end up
+  versioned. An unquoted attribute, a `srcset` entry or a path put together from pieces is not
+  rewritten (`check-dist.js` catches the first two). Each deploy drops the old folder, so a tab left
+  open across a deploy gets a 404 on its next lazy `import()` of our own code (the music page's imports
+  run seconds after load, so only a deploy in that gap hits it).
 - **Cloudflare variables** (Production + Preview): `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
   `SUPABASE_SERVICE_ROLE_KEY` (secret), `SITE_ORIGIN`. Used only by `/api/send-link`.
 - **Edge Functions**: not deployed by a push. Deploy each by hand:
