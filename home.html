@@ -23,7 +23,8 @@
   import { coupleVisible, groupTodos, openCount } from "/assets/portal/todos-logic.js";
   import { estimatesCardLine, chosenEstimate } from "/assets/portal/estimates-logic.js";
   import { moneyCardLine } from "/assets/portal/money-logic.js";
-  import { mountNav, weddingParam } from "/assets/portal/nav.js";
+  import { mountNav, sectionAllowed, weddingParam } from "/assets/portal/nav.js";
+  import { setupCardLine } from "/assets/portal/setup-logic.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings, preview } = await requireWedding();
@@ -47,36 +48,45 @@
   }
 
   const cards = document.getElementById("cards");
-  // Quoted weddings see only Estimates and Payments; to-dos and music open once booked.
-  const booked = wedding.stage !== "quoted";
-  const none = { data: [], error: null };
-  const [estRes, payRes, todosRes, selRes] = await Promise.all([
-    sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id),
-    sb.from("payments").select("*").eq("client_id", wedding.client_id),
-    booked ? sb.from("todos").select("*").eq("client_id", wedding.client_id) : none,
-    booked ? sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key) : none,
-  ]);
   const qs = w ? `?${w.slice(1)}` : "";
+  // Each card shows only when the person's menu has that section: a quoted
+  // couple gets Estimates and Payments, a booked one everything, a planner
+  // only Setup.
+  const can = (key) => sectionAllowed({ stage: wedding.stage, role: wedding.role || "couple" }, key);
+  const none = { data: [], error: null, count: 0 };
+  const [estRes, payRes, todosRes, selRes, planRes, photoRes] = await Promise.all([
+    can("estimates") ? sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id) : none,
+    can("money") ? sb.from("payments").select("*").eq("client_id", wedding.client_id) : none,
+    can("todos") ? sb.from("todos").select("*").eq("client_id", wedding.client_id) : none,
+    can("music") ? sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key) : none,
+    can("setup") ? sb.from("setup_plans").select("id", { count: "exact", head: true }).eq("client_id", wedding.client_id) : none,
+    can("setup") ? sb.from("venue_photos").select("id", { count: "exact", head: true }).eq("client_id", wedding.client_id) : none,
+  ]);
 
   // Cards appear only when they have something in them.
-  const estLine = estRes.error ? null : estimatesCardLine(estRes.data, wedding.chosen_estimate_id, wedding.stage);
+  const estLine = !can("estimates") || estRes.error ? null : estimatesCardLine(estRes.data, wedding.chosen_estimate_id, wedding.stage);
   if (estLine) cards.append(card(`/estimates${qs}`, "Estimates", estLine));
-  if (!estRes.error && !payRes.error) {
+  if (can("money") && !estRes.error && !payRes.error) {
     const chosen = chosenEstimate(estRes.data, wedding.chosen_estimate_id);
     const moneyLine = moneyCardLine(payRes.data, chosen ? Number(chosen.total) : null);
     if (moneyLine) cards.append(card(`/money${qs}`, "Payments", moneyLine));
   }
-  if (booked) {
-    if (!todosRes.error && coupleVisible(todosRes.data).length) {
-      const open = openCount(groupTodos(coupleVisible(todosRes.data), session.user.email));
-      cards.append(card(`/todos?x=1${w}`, "To-dos", open ? `${open} open for you` : "All caught up"));
-    }
+  if (can("todos") && !todosRes.error && coupleVisible(todosRes.data).length) {
+    const open = openCount(groupTodos(coupleVisible(todosRes.data), session.user.email));
+    cards.append(card(`/todos?x=1${w}`, "To-dos", open ? `${open} open for you` : "All caught up"));
+  }
+  if (can("music")) {
     const musicHref = `/music?name=${encodeURIComponent(wedding.name)}&date=${wedding.wedding_date}`;
     const picked = selRes.error ? null : countPickedMoments(selRes.data);
     cards.append(card(musicHref, "Music",
       picked === null ? "Your music program" : picked ? `${picked} moments picked` : "Start picking your songs"));
   }
-  if (estRes.error || payRes.error || todosRes.error || selRes.error) {
+  if (can("setup") && !planRes.error && !photoRes.error) {
+    const line = setupCardLine(planRes.count || 0, photoRes.count || 0);
+    // The planner always gets the card: adding the first floorplan starts there.
+    if (line || wedding.role === "planner") cards.append(card(`/setup${qs}`, "Setup", line || "Add the venue floorplans and photos"));
+  }
+  if (estRes.error || payRes.error || todosRes.error || selRes.error || planRes.error || photoRes.error) {
     const p = document.createElement("p"); p.className = "msg error";
     p.textContent = "Some details didn't load. Refresh to try again.";
     cards.append(p);

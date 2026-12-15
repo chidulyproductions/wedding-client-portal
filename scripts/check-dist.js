@@ -27,7 +27,9 @@ for (const page of pages) {
 (function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
-    if (e.isDirectory()) walk(f);
+    // Vendored libraries (assets/vendor) are third-party builds with their own
+    // dynamic imports; only our own code is checked.
+    if (e.isDirectory()) { if (path.relative(dist, f) !== path.join("assets", "vendor")) walk(f); }
     else if (f.endsWith(".js")) {
       const js = fs.readFileSync(f, "utf8");
       for (const m of js.matchAll(/\bimport\s*(?:[^'"()]*?\bfrom\s*)?\(?\s*["']([^"']+)["']/g)) check(m[1], f);

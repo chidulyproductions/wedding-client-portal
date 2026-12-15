@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup Plan · Chi Duly Productions</title>
+  <meta name="robots" content="noindex">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/portal/portal.css">
+  <link rel="stylesheet" href="/assets/portal/nav.css">
+  <link rel="stylesheet" href="/assets/portal/setup.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+</head>
+<body>
+<main class="wide">
+  <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
+  <h1>Setup Plan</h1>
+  <p class="sub" id="intro">Loading…</p>
+  <p class="edit-note" id="edit-note" hidden></p>
+
+  <section aria-labelledby="plans-h">
+    <h2 id="plans-h">Floorplans</h2>
+    <div id="plans"></div>
+    <form class="add-box" id="add-plan" hidden>
+      <h3>Add a floorplan</h3>
+      <label for="plan-name">Name</label>
+      <input type="text" id="plan-name" maxlength="60" placeholder="e.g. Reception hall" required>
+      <label for="plan-file">PDF, PNG or JPG</label>
+      <input type="file" id="plan-file" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf" required>
+      <div id="plan-page-row" hidden>
+        <label for="plan-page">Which page of the PDF?</label>
+        <select id="plan-page"></select>
+      </div>
+      <button class="btn" type="submit" id="plan-add-btn">Add floorplan</button>
+      <p class="msg" id="plan-msg" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="photos-h">
+    <h2 id="photos-h">Venue photos</h2>
+    <p class="meta" id="photos-meta"></p>
+    <div class="photo-grid" id="photos"></div>
+    <form class="add-box" id="add-photos" hidden>
+      <h3>Add photos</h3>
+      <label for="photo-files">Photos (you can pick several)</label>
+      <input type="file" id="photo-files" accept="image/*" multiple required>
+      <label for="photo-source">Where they're from</label>
+      <select id="photo-source"></select>
+      <button class="btn" type="submit" id="photo-add-btn">Add photos</button>
+      <p class="msg" id="photo-msg" role="status" aria-live="polite"></p>
+    </form>
+  </section>
+</main>
+
+<dialog id="viewer" class="viewer" aria-label="Venue photo">
+  <div class="viewer-bar">
+    <button type="button" class="viewer-btn" id="v-prev" aria-label="Previous photo">‹</button>
+    <span id="v-count"></span>
+    <button type="button" class="viewer-btn" id="v-next" aria-label="Next photo">›</button>
+    <button type="button" class="viewer-btn" id="v-close" aria-label="Close">✕</button>
+  </div>
+  <img id="v-img" alt="">
+  <p id="v-caption"></p>
+  <div id="v-edit" hidden>
+    <input type="text" id="v-caption-in" maxlength="200" placeholder="Caption (e.g. Load-in door, north side)">
+    <select id="v-source"></select>
+    <button type="button" class="btn" id="v-save">Save</button>
+    <button type="button" class="btn-quiet" id="v-delete">Delete photo</button>
+  </div>
+</dialog>
+
+<script type="module">
+  import { requireWedding, signOut } from "/assets/portal/session.js";
+  import { mountNav, weddingParam } from "/assets/portal/nav.js";
+  import {
+    MARKER_KINDS, PHOTO_CAP, PHOTO_MAX_PX, PLAN_MAX_PX, SOURCES, fileKind, fitWithin, kindInfo,
+    markerSummary, photoRoom, pointToFraction, setupAccess, storagePath, updatedLine,
+  } from "/assets/portal/setup-logic.js";
+
+  const PDFJS = "/assets/vendor/pdfjs-6.5.438/";
+  const BUCKET = "setup-files";
+  const $ = (id) => document.getElementById(id);
+
+  $("out").addEventListener("click", signOut);
+  const { sb, wedding, weddings, preview } = await requireWedding();
+  const wid = weddingParam({ wedding, weddings, preview });
+  mountNav($("nav"), { wedding, weddings, preview, current: "setup" });
+
+  // Chris (preview) can always view and edit, as on the music page. Anyone
+  // else the menu wouldn't offer Setup to is sent Home.
+  const access = setupAccess({ role: wedding.role || "couple", stage: wedding.stage, admin: preview });
+  if (!access.view) { location.replace("/home" + (wid ? `?w=${encodeURIComponent(wid)}` : "")); await new Promise(() => {}); }
+  const canEdit = access.edit;
+
+  const dateText = new Date(wedding.wedding_date + "T12:00:00").toLocaleDateString("en-US",
+    { month: "long", day: "numeric", year: "numeric" });
+  $("intro").textContent = [wedding.name, dateText, wedding.venue].filter(Boolean).join(" · ");
+  if (preview) { $("edit-note").hidden = false; $("edit-note").textContent = "Admin view: changes here are saved."; }
+  if (canEdit) { $("add-plan").hidden = false; $("add-photos").hidden = false; }
+  for (const s of SOURCES) {
+    $("photo-source").append(new Option(s.label, s.value));
+    $("v-source").append(new Option(s.label, s.value));
+  }
+  $("v-source").prepend(new Option("Source not set", ""));
+
+  function el(tag, props = {}, ...children) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "on") for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn);
+      else if (k === "dataset") Object.assign(n.dataset, v);
+      else if (k in n) n[k] = v; else n.setAttribute(k, v);
+    }
+    n.append(...children.filter((c) => c != null));
+    return n;
+  }
+  function say(target, text, isError = false) {
+    target.textContent = text;
+    target.className = "msg" + (isError ? " error" : "");
+  }
+
+  // ── Images ──────────────────────────────────────────────────────────────
+  // Decode any picture the browser can read. createImageBitmap first; an <img>
+  // as the fallback, which is how Safari reads iPhone HEIC photos.
+  async function decode(file) {
+    try { return await createImageBitmap(file); } catch { /* try the <img> route */ }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  const widthOf = (src) => src.naturalWidth || src.width;
+  const heightOf = (src) => src.naturalHeight || src.height;
+
+  function toBlob(canvas, type, quality) {
+    return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't encode the picture"))), type, quality));
+  }
+
+  async function shrink(src, max, type, quality) {
+    const size = fitWithin(widthOf(src), heightOf(src), max);
+    const canvas = el("canvas", { width: size.w, height: size.h });
+    const ctx = canvas.getContext("2d");
+    if (type === "image/jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size.w, size.h); }
+    ctx.drawImage(src, 0, 0, size.w, size.h);
+    return { blob: await toBlob(canvas, type, quality), w: size.w, h: size.h };
+  }
+
+  let pdfjs = null;
+  async function loadPdf(file) {
+    if (!pdfjs) {
+      pdfjs = await import(PDFJS + "pdf.min.js");
+      pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
+    }
+    return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  }
+  async function renderPdfPage(doc, pageNo) {
+    const page = await doc.getPage(pageNo);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: PLAN_MAX_PX / Math.max(base.width, base.height) });
+    const canvas = el("canvas", { width: Math.floor(viewport.width), height: Math.floor(viewport.height) });
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // canvas is the current parameter; canvasContext keeps older builds working.
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+    return { blob: await toBlob(canvas, "image/png"), w: canvas.width, h: canvas.height };
+  }
+
+  async function upload(blob, ext, contentType) {
+    const path = storagePath(wedding.client_id, ext, crypto.randomUUID());
+    const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType, upsert: false });
+    if (error) throw new Error(error.message);
+    return path;
+  }
+  async function removeFiles(paths) {
+    const list = paths.filter(Boolean);
+    if (!list.length) return null;
+    const { error } = await sb.storage.from(BUCKET).remove(list);
+    return error;
+  }
+  async function signedUrls(paths) {
+    if (!paths.length) return {};
+    const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(paths, 600);
+    if (error) throw error;
+    return Object.fromEntries((data || []).filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+  }
+
+  // ── Floorplans ──────────────────────────────────────────────────────────
+  let plans = [], markers = [], photos = [], urls = {}, urlsFailed = false;
+  let placing = null;      // { planId, kind } while a palette button is armed
+  let selected = null;     // marker id open in the editor
+
+  async function load() {
+    const [p, m, ph] = await Promise.all([
+      sb.from("setup_plans").select("*").eq("client_id", wedding.client_id).order("sort").order("created_at"),
+      sb.from("setup_markers").select("*").eq("client_id", wedding.client_id).order("created_at"),
+      sb.from("venue_photos").select("*").eq("client_id", wedding.client_id).order("sort").order("created_at"),
+    ]);
+    if (p.error || m.error || ph.error) {
+      console.log("Setup load error:", p.error || m.error || ph.error);
+      $("plans").replaceChildren(el("p", { className: "msg error", textContent: "The setup plan didn't load. Refresh to try again." }));
+      return false;
+    }
+    plans = p.data; markers = m.data; photos = ph.data;
+    try {
+      urls = await signedUrls([...plans.map((x) => x.image_path), ...plans.map((x) => x.pdf_path).filter(Boolean), ...photos.map((x) => x.path)]);
+      urlsFailed = false;
+    } catch (e) {
+      console.log("Signed URL error:", e);
+      urls = {}; urlsFailed = true;
+    }
+    return true;
+  }
+
+  function renderPlans() {
+    const box = $("plans");
+    box.replaceChildren();
+    if (urlsFailed) box.append(el("p", { className: "msg error", textContent: "The pictures didn't load. Refresh to try again." }));
+    if (!plans.length) {
+      box.append(el("p", { className: "meta", textContent: canEdit
+        ? "No floorplans yet. Add the venue's layout below, then mark where everything goes."
+        : "Chris hasn't added a floorplan yet." }));
+      return;
+    }
+    for (const plan of plans) box.append(planBlock(plan));
+  }
+
+  function planBlock(plan) {
+    const mine = markers.filter((m) => m.plan_id === plan.id);
+    const head = el("div", { className: "plan-head" },
+      el("h3", { textContent: plan.name }),
+      el("span", { className: "meta", textContent: updatedLine(plan.updated_at, plan.updated_by) }));
+    const actions = el("div", { className: "plan-actions" });
+    if (plan.pdf_path && urls[plan.pdf_path]) {
+      actions.append(el("a", { href: urls[plan.pdf_path], target: "_blank", rel: "noopener", textContent: "Original PDF" }));
+    }
+    if (canEdit) {
+      actions.append(
+        el("button", { type: "button", className: "btn-quiet", textContent: "Rename", on: { click: () => renamePlan(plan) } }),
+        el("button", { type: "button", className: "btn-quiet", textContent: "Delete floorplan", on: { click: () => deletePlan(plan) } }));
+    }
+
+    const fig = el("div", { className: "plan-figure", style: `aspect-ratio: ${plan.img_w} / ${plan.img_h}` });
+    if (urls[plan.image_path]) fig.append(el("img", { src: urls[plan.image_path], alt: `Floorplan: ${plan.name}`, draggable: false }));
+    for (const m of mine) fig.append(markerNode(m, fig));
+    if (canEdit) {
+      fig.addEventListener("click", (e) => {
+        if (!placing || placing.planId !== plan.id || e.target.closest(".marker")) return;
+        addMarker(plan, placing.kind, pointToFraction(e.clientX, e.clientY, fig.getBoundingClientRect()));
+      });
+      if (placing?.planId === plan.id) fig.classList.add("placing");
+    }
+
+    const block = el("article", { className: "plan", dataset: { plan: plan.id } }, head, actions);
+    if (canEdit) block.append(palette(plan));
+    block.append(fig, el("p", { className: "meta summary", textContent: markerSummary(mine) || "No markers yet." }));
+    if (canEdit && selected && mine.some((m) => m.id === selected)) block.append(markerEditor(mine.find((m) => m.id === selected)));
+    return block;
+  }
+
+  function palette(plan) {
+    const bar = el("div", { className: "palette", role: "toolbar", "aria-label": "Add a marker" },
+      el("span", { className: "meta", textContent: placing?.planId === plan.id ? "Tap the plan to place it" : "Add:" }));
+    for (const k of MARKER_KINDS) {
+      const on = placing?.planId === plan.id && placing.kind === k.kind;
+      bar.append(el("button", {
+        type: "button", className: `chip kind-${k.kind}` + (on ? " on" : ""), textContent: k.label,
+        "aria-pressed": String(on),
+        on: { click: () => { placing = on ? null : { planId: plan.id, kind: k.kind }; selected = null; renderPlans(); } },
+      }));
+    }
+    return bar;
+  }
+
+  function markerNode(m, fig) {
+    const info = kindInfo(m.kind);
+    const node = el("button", {
+      type: "button", className: `marker kind-${info.kind}` + (m.id === selected ? " selected" : ""),
+      style: `left:${m.x * 100}%; top:${m.y * 100}%`,
+      title: m.label ? `${info.label}: ${m.label}` : info.label,
+      "aria-label": m.label ? `${info.label}: ${m.label}` : info.label,
+    }, el("span", { className: "dot", textContent: info.short }));
+    if (m.label) node.append(el("span", { className: "tag", textContent: m.label }));
+    if (!canEdit) return node;
+
+    // Drag to move; a tap without movement opens the editor.
+    let start = null, moved = false;
+    node.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      node.setPointerCapture(e.pointerId);
+      start = { x: e.clientX, y: e.clientY }; moved = false;
+    });
+    node.addEventListener("pointermove", (e) => {
+      if (!start) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 4) moved = true;
+      if (!moved) return;
+      const p = pointToFraction(e.clientX, e.clientY, fig.getBoundingClientRect());
+      node.style.left = `${p.x * 100}%`; node.style.top = `${p.y * 100}%`;
+    });
+    node.addEventListener("pointerup", async (e) => {
+      if (!start) return;
+      start = null;
+      if (!moved) { selected = selected === m.id ? null : m.id; placing = null; renderPlans(); return; }
+      const p = pointToFraction(e.clientX, e.clientY, fig.getBoundingClientRect());
+      const { error } = await sb.from("setup_markers").update(p).eq("id", m.id);
+      if (error) { alert("That move didn't save: " + error.message); await refresh(); return; }
+      Object.assign(m, p);
+      await refreshPlanStamp(m.plan_id);
+    });
+    node.addEventListener("pointercancel", () => { start = null; renderPlans(); });
+    return node;
+  }
+
+  function markerEditor(m) {
+    const info = kindInfo(m.kind);
+    const input = el("input", { type: "text", maxLength: 60, value: m.label || "", placeholder: `Label (e.g. ${info.kind === "power" ? "East wall outlet" : "By the stage"})` });
+    const status = el("p", { className: "msg", role: "status" });
+    return el("div", { className: "marker-editor" },
+      el("strong", { textContent: info.label }),
+      input,
+      el("button", { type: "button", className: "btn", textContent: "Save label", on: { click: async () => {
+        const label = input.value.trim() || null;
+        const { error } = await sb.from("setup_markers").update({ label }).eq("id", m.id);
+        if (error) return say(status, "Didn't save: " + error.message, true);
+        m.label = label; await refreshPlanStamp(m.plan_id);
+      } } }),
+      el("button", { type: "button", className: "btn-quiet", textContent: "Delete marker", on: { click: async () => {
+        const { error } = await sb.from("setup_markers").delete().eq("id", m.id);
+        if (error) return say(status, "Didn't delete: " + error.message, true);
+        markers = markers.filter((x) => x.id !== m.id); selected = null; await refreshPlanStamp(m.plan_id);
+      } } }),
+      el("button", { type: "button", className: "btn-quiet", textContent: "Done", on: { click: () => { selected = null; renderPlans(); } } }),
+      status);
+  }
+
+  async function addMarker(plan, kind, p) {
+    placing = null;
+    const { data, error } = await sb.from("setup_markers")
+      .insert({ plan_id: plan.id, client_id: wedding.client_id, kind, x: p.x, y: p.y }).select().single();
+    if (error) { alert("That marker didn't save: " + error.message); renderPlans(); return; }
+    markers.push(data); selected = data.id;
+    await refreshPlanStamp(plan.id);
+  }
+
+  // A marker change re-stamps its plan in the database; fetch the new stamp.
+  async function refreshPlanStamp(planId) {
+    const { data } = await sb.from("setup_plans").select("updated_at, updated_by").eq("id", planId).maybeSingle();
+    const plan = plans.find((p) => p.id === planId);
+    if (plan && data) Object.assign(plan, data);
+    renderPlans();
+  }
+
+  async function renamePlan(plan) {
+    const name = (prompt("Floorplan name", plan.name) || "").trim();
+    if (!name || name === plan.name) return;
+    const { data, error } = await sb.from("setup_plans").update({ name: name.slice(0, 60) }).eq("id", plan.id).select().single();
+    if (error) return alert("Didn't rename: " + error.message);
+    Object.assign(plan, data); renderPlans();
+  }
+
+  async function deletePlan(plan) {
+    if (!confirm(`Delete the floorplan "${plan.name}" and its markers? This can't be undone.`)) return;
+    const { error } = await sb.from("setup_plans").delete().eq("id", plan.id);
+    if (error) return alert("Didn't delete: " + error.message);
+    const fileErr = await removeFiles([plan.image_path, plan.pdf_path]);
+    if (fileErr) alert(`The floorplan is gone, but its file wasn't removed (${fileErr.message}). Tell Chris.`);
+    await refresh();
+  }
+
+  let pdfDoc = null;
+  $("plan-file").addEventListener("change", async () => {
+    pdfDoc = null;
+    $("plan-page-row").hidden = true;
+    say($("plan-msg"), "");
+    const file = $("plan-file").files[0];
+    if (!file) return;
+    const kind = fileKind(file);
+    if (!kind) return say($("plan-msg"), "That isn't a PDF or a picture.", true);
+    if (kind !== "pdf") return;
+    try {
+      say($("plan-msg"), "Reading the PDF…");
+      pdfDoc = await loadPdf(file);
+      const sel = $("plan-page"); sel.replaceChildren();
+      for (let i = 1; i <= pdfDoc.numPages; i++) sel.append(new Option(`Page ${i}`, String(i)));
+      $("plan-page-row").hidden = pdfDoc.numPages < 2;
+      say($("plan-msg"), "");
+    } catch (e) {
+      console.log("PDF error:", e);
+      say($("plan-msg"), "That PDF couldn't be read. Try exporting the page as a PNG or JPG instead.", true);
+    }
+  });
+
+  $("add-plan").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("plan-name").value.trim();
+    const file = $("plan-file").files[0];
+    if (!name || !file) return say($("plan-msg"), "A name and a file, please.", true);
+    const kind = fileKind(file);
+    if (!kind) return say($("plan-msg"), "That isn't a PDF or a picture.", true);
+    if (kind === "pdf" && !pdfDoc) return say($("plan-msg"), "That PDF couldn't be read. Try a PNG or JPG instead.", true);
+    if (file.size > 15 * 1024 * 1024) return say($("plan-msg"), "That file is over 15 MB. Try a smaller export.", true);
+    $("plan-add-btn").disabled = true;
+    const uploaded = [];
+    try {
+      say($("plan-msg"), "Preparing the floorplan…");
+      let pic, pdfPath = null;
+      if (kind === "pdf") {
+        pic = await renderPdfPage(pdfDoc, Number($("plan-page").value || 1));
+        say($("plan-msg"), "Uploading…");
+        pdfPath = await upload(file, "pdf", "application/pdf"); uploaded.push(pdfPath);
+      } else {
+        let src;
+        try { src = await decode(file); }
+        catch { throw new Error("This browser can't read that picture. Save it as a JPG or PNG and try again."); }
+        // Line drawings stay sharp as PNG; a photo of a plan is fine as JPEG.
+        const png = file.type === "image/png";
+        pic = await shrink(src, PLAN_MAX_PX, png ? "image/png" : "image/jpeg", 0.9);
+        say($("plan-msg"), "Uploading…");
+      }
+      const imagePath = await upload(pic.blob, pic.blob.type === "image/png" ? "png" : "jpg", pic.blob.type);
+      uploaded.push(imagePath);
+      const { error } = await sb.from("setup_plans").insert({
+        client_id: wedding.client_id, name: name.slice(0, 60), image_path: imagePath, pdf_path: pdfPath,
+        img_w: pic.w, img_h: pic.h, sort: plans.length,
+      });
+      if (error) throw new Error(error.message);
+      $("add-plan").reset(); pdfDoc = null; $("plan-page-row").hidden = true;
+      say($("plan-msg"), "Added. Pick a marker above the plan, then tap where it goes.");
+      await refresh();
+    } catch (err) {
+      await removeFiles(uploaded);
+      say($("plan-msg"), err.message || "That didn't work. Try again.", true);
+    } finally {
+      $("plan-add-btn").disabled = false;
+    }
+  });
+
+  // ── Venue photos ────────────────────────────────────────────────────────
+  const sourceLabel = (v) => SOURCES.find((s) => s.value === v)?.label || "";
+
+  function renderPhotos() {
+    const grid = $("photos");
+    grid.replaceChildren();
+    const latest = photos.reduce((a, p) => (!a || p.created_at > a.created_at ? p : a), null);
+    $("photos-meta").textContent = photos.length
+      ? [`${photos.length} photo${photos.length === 1 ? "" : "s"}`,
+         latest ? updatedLine(latest.created_at, latest.added_by).replace("Updated", "Last added") : ""].filter(Boolean).join(" · ")
+      : (canEdit ? "No photos yet. Add walkthrough shots, the planner's photos or pictures from the venue's website."
+                 : "No venue photos yet.");
+    photos.forEach((p, i) => {
+      const fig = el("button", { type: "button", className: "photo", on: { click: () => openViewer(i) },
+        "aria-label": p.caption || `Venue photo ${i + 1}` });
+      if (urls[p.path]) fig.append(el("img", { src: urls[p.path], alt: "", loading: "lazy" }));
+      if (p.caption) fig.append(el("span", { className: "cap", textContent: p.caption }));
+      grid.append(fig);
+    });
+    if (canEdit) {
+      const room = PHOTO_CAP - photos.length;
+      $("photo-add-btn").disabled = room <= 0;
+      if (room <= 0) say($("photo-msg"), `This wedding has ${PHOTO_CAP} photos, the most it can hold. Delete one to add another.`);
+    }
+  }
+
+  $("add-photos").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const files = [...$("photo-files").files];
+    if (!files.length) return;
+    const fit = photoRoom(photos.length, files.length);
+    if (!fit) return say($("photo-msg"), `This wedding already has ${PHOTO_CAP} photos.`, true);
+    $("photo-add-btn").disabled = true;
+    const failed = [];
+    let added = 0;
+    for (const [i, file] of files.slice(0, fit).entries()) {
+      say($("photo-msg"), `Adding photo ${i + 1} of ${fit}…`);
+      let path = null;
+      try {
+        if (fileKind(file) !== "image") throw new Error("not a picture");
+        let src;
+        try { src = await decode(file); } catch { throw new Error("this browser can't read it (save it as a JPG)"); }
+        const pic = await shrink(src, PHOTO_MAX_PX, "image/jpeg", 0.85);
+        path = await upload(pic.blob, "jpg", "image/jpeg");
+        const { error } = await sb.from("venue_photos").insert({
+          client_id: wedding.client_id, path, source: $("photo-source").value || null, sort: photos.length + added,
+        });
+        if (error) throw new Error(error.message);
+        added++;
+      } catch (err) {
+        if (path) await removeFiles([path]);
+        failed.push(`${file.name}: ${err.message}`);
+      }
+    }
+    $("add-photos").reset();
+    const skipped = files.length - fit;
+    const parts = [`Added ${added} photo${added === 1 ? "" : "s"}.`];
+    if (skipped > 0) parts.push(`${skipped} not added: the limit is ${PHOTO_CAP}.`);
+    if (failed.length) parts.push("Didn't work: " + failed.join("; "));
+    await refresh();
+    say($("photo-msg"), parts.join(" "), failed.length > 0);
+  });
+
+  // Full-screen viewer, with caption editing for editors.
+  let current = 0;
+  function showPhoto() {
+    const p = photos[current];
+    if (!p) return $("viewer").close();
+    $("v-img").src = urls[p.path] || "";
+    $("v-img").alt = p.caption || "Venue photo";
+    $("v-count").textContent = `${current + 1} of ${photos.length}`;
+    $("v-caption").textContent = [p.caption, sourceLabel(p.source)].filter(Boolean).join(" · ");
+    $("v-edit").hidden = !canEdit;
+    $("v-caption-in").value = p.caption || "";
+    $("v-source").value = p.source || "";
+  }
+  function openViewer(i) { current = i; showPhoto(); if (!$("viewer").open) $("viewer").showModal(); }
+  $("v-prev").addEventListener("click", () => { current = (current - 1 + photos.length) % photos.length; showPhoto(); });
+  $("v-next").addEventListener("click", () => { current = (current + 1) % photos.length; showPhoto(); });
+  $("v-close").addEventListener("click", () => $("viewer").close());
+  $("viewer").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" && document.activeElement?.tagName !== "INPUT") $("v-prev").click();
+    if (e.key === "ArrowRight" && document.activeElement?.tagName !== "INPUT") $("v-next").click();
+  });
+  $("v-save").addEventListener("click", async () => {
+    const p = photos[current];
+    const patch = { caption: $("v-caption-in").value.trim() || null, source: $("v-source").value || null };
+    const { error } = await sb.from("venue_photos").update(patch).eq("id", p.id);
+    if (error) return alert("Didn't save: " + error.message);
+    Object.assign(p, patch); showPhoto(); renderPhotos();
+  });
+  $("v-delete").addEventListener("click", async () => {
+    const p = photos[current];
+    if (!confirm("Delete this photo? This can't be undone.")) return;
+    const { error } = await sb.from("venue_photos").delete().eq("id", p.id);
+    if (error) return alert("Didn't delete: " + error.message);
+    const fileErr = await removeFiles([p.path]);
+    if (fileErr) alert(`The photo is gone from the page, but its file wasn't removed (${fileErr.message}). Tell Chris.`);
+    photos.splice(current, 1);
+    if (!photos.length) $("viewer").close(); else { current = Math.min(current, photos.length - 1); showPhoto(); }
+    renderPhotos();
+  });
+
+  async function refresh() {
+    if (await load()) { renderPlans(); renderPhotos(); }
+  }
+  await refresh();
+</script>
+</body>
+</html>

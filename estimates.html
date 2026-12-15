@@ -31,10 +31,12 @@
   import { SUPABASE_URL } from "/assets/portal/config.js";
   import { formatUSD } from "/assets/portal/money-logic.js";
   import { canChoose, visibleEstimates } from "/assets/portal/estimates-logic.js";
-  import { mountNav } from "/assets/portal/nav.js";
+  import { guardSection, mountNav, weddingParam } from "/assets/portal/nav.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings, preview } = await requireWedding();
+  // A planner (or a couple at the wrong stage) is sent Home rather than shown an empty page.
+  if (!guardSection(wedding, "estimates", weddingParam({ wedding, weddings, preview }))) await new Promise(() => {});
   mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "estimates" });
   const msg = document.getElementById("msg");
   const say = (text, isError = false) => { msg.textContent = text; msg.className = "msg" + (isError ? " error" : ""); };

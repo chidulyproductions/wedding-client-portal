@@ -50,4 +50,12 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 
 - **Preview copy speaks as the couple.** Home's To-dos card says "N open for you"; Estimates and Payments say "Your package" / "You haven't chosen a package yet". Harmless, but reads oddly to Chris. Reword when `preview` is set. P3, S. Deferred: cosmetic.
 - **Pay on Wave stays live in the preview.** Not checked whether Wave marks an invoice "Viewed" when the owner opens the customer link. If it does, a preview click gives a false "client viewed it" signal. Check Wave's docs/behaviour; hide the link in preview if so. P3, S. Deferred: unverified.
-- **pgTAP `170_admin_preview_readonly` has not been run.** Colima/Supabase local was deleted to free disk. Run with `bash scripts/test.sh` next time the local stack is up. P2, S.
+- ~~**pgTAP `170_admin_preview_readonly` has not been run.**~~ Ran and passed 2026-12-15 with the Setup Plan branch.
+
+## Setup Plan Follow-ups (from the Setup Plan build, 2026-12-15)
+
+- **Email Chris when a planner changes a setup plan.** Today he only sees "Updated by …" on the page. Same once-per-change pattern as `notify-pick`. P2, M. Deferred: agreed out of the first round.
+- **Planners seeing the music program.** Planners are shut out of music entirely. A read-only program view could help them run the timeline. P3, M. Deferred: agreed out of the first round.
+- **Pin a venue photo to a marker**, so tapping "Power: east wall" shows the outlet. P3, M. Deferred: agreed out of the first round.
+- **`storage-watch` doesn't count `setup-files`.** The daily check and the 500 MB budget cover `client-audio` only; floorplans and photos share the same 1 GB free-tier storage. Add the bucket to `client_audio_usage()` or a sibling. P2, S. Deferred: separate change to a working check.
+- **Deleting a wedding leaves its `setup-files`** (as it already leaves `client-docs`). `admin-delete-client` should empty both folders. P3, S.
