@@ -47,47 +47,50 @@
     .page-head .sub { margin-bottom: 4px; }
     .dj-setup-link { font-size: .9rem; color: var(--accent); }
 
-    /* ── PROGRAM SUMMARY CARD ── */
+    /* ── PROGRAM SUMMARY CARD ── laid out like a printed music program:
+       everything centred, each moment over its song, in the portal's
+       colours and type. */
     .program-wrapper { padding-top: 16px; }
-    .program { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+    .program {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 32px 28px 28px; text-align: center;
+    }
     .program-header { margin-bottom: 4px; }
-    .program-couple-row { display: flex; align-items: center; }
+    .program-couple-row { display: flex; align-items: center; justify-content: center; }
     .heart-ornament { display: none; }
-    .program-announcing-prefix { display: none; margin: 0; font-size: .85rem; color: var(--gray); }
+    .program-announcing-prefix { display: none; margin: 0 0 2px; font-size: .85rem; color: var(--gray); }
     /* The script shrinks the headline until it fits one line (fitHeadlineToOneLine). */
     .program-couple {
-      display: block; font-family: var(--font-display); font-size: 1.5rem; line-height: 1.3;
+      display: block; font-family: var(--font-display); font-size: 2rem; line-height: 1.25;
       color: var(--text); text-decoration: none; white-space: nowrap;
     }
     .program-couple:hover, .program-couple:focus-visible { color: var(--accent); }
-    .program-couple.is-placeholder { font-size: 1.1rem; color: var(--gray); }
-    .program-date { display: none; } /* the date is in the page heading; print shows it */
+    .program-couple.is-placeholder { font-size: 1.3rem; color: var(--gray); }
+    .program-date { margin-top: 6px; font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; color: var(--gray); }
 
     /* Progress: "14 of 18 moments selected" and a thin bar. Hidden until the
        saved program has loaded, so it never flashes "0 of 18". */
-    .program-progress { margin-top: 10px; }
+    .program-progress { margin-top: 14px; }
     .program-progress[hidden] { display: none; }
-    .program-progress-text { font-size: .9rem; color: var(--gray); margin-bottom: 6px; }
-    .program-progress-track { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .program-progress-text { font-size: .85rem; color: var(--gray); margin-bottom: 6px; }
+    .program-progress-track { width: 160px; height: 3px; margin: 0 auto; background: var(--border); border-radius: 2px; overflow: hidden; }
     .program-progress-fill { height: 100%; width: 0; background: var(--accent); transition: width 500ms ease-out; }
     .program-progress.is-complete .program-progress-text { color: var(--text); }
 
-    .program-rule, .program-rule-thin, .program-footer { display: none; } /* print only */
-    .program-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
-    .program-category { font-family: var(--font-display); font-size: 1.15rem; margin-bottom: 4px; }
-    .program-list { list-style: none; margin: 0; padding: 0; }
-    .program-list li {
-      display: grid; grid-template-columns: minmax(110px, 40%) 1fr; gap: 2px 12px;
-      padding: 6px 0; font-size: .95rem; line-height: 1.45;
-    }
-    .program-moment { color: var(--gray); }
+    .program-rule, .program-rule-thin { display: none; } /* print only */
+    .program-section { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border); }
+    .program-category { font-family: var(--font-display); font-size: 1.3rem; margin-bottom: 12px; }
+    .program-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+    .program-list li { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.4; }
+    .program-moment { font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--gray); }
     /* The script colours a picked song with an inline style; the summary keeps it plain. */
-    .program-song { color: var(--text) !important; overflow-wrap: anywhere; }
+    .program-song { font-family: var(--font-display); font-size: 1.1rem; color: var(--text) !important; overflow-wrap: anywhere; }
     .program-song-link { color: inherit; text-decoration: none; }
     .program-song-link:hover { text-decoration: underline; }
-    .program-make-selection { color: var(--accent); text-decoration: none; }
+    .program-make-selection { font-family: var(--font-body); font-size: .9rem; color: var(--accent); text-decoration: none; }
     .program-make-selection:hover { text-decoration: underline; }
-    .program-edit-tag { font-size: .75rem; color: var(--gray); margin-left: 6px; white-space: nowrap; }
+    .program-edit-tag { font-family: var(--font-body); font-size: .72rem; color: var(--gray); margin-left: 6px; white-space: nowrap; }
+    .program-footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; color: var(--gray); }
 
     /* ── "YOUR PICKS" HEADING ── */
     .picks-head { margin-top: 36px; }
@@ -279,7 +282,7 @@
     @media (max-width: 560px) {
       .input-row { flex-direction: column; }
       .btn { width: 100%; }
-      .program-list li { grid-template-columns: 1fr; gap: 0; }
+      .program { padding: 24px 18px 22px; }
     }
 
     /* ── PRINT ── Printing gives the couple their program: the summary card
@@ -1419,7 +1422,7 @@
         const song = item.querySelector('.program-song');
         if (!sectionProgramMap[sectionId] || !song) return;
         if (song.textContent.trim() === '— —') {
-          song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Not picked yet</a>';
+          song.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make selection</a>';
         }
       });
     }
@@ -2023,7 +2026,7 @@
       // Reset brochure entry to "Make Selection"
       const clearedSong = brochureSong(sectionId);
       if (clearedSong && sectionProgramMap[sectionId]) {
-        clearedSong.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Not picked yet</a>';
+        clearedSong.innerHTML = '<a href="#section-' + esc(sectionId) + '" class="program-make-selection">Make selection</a>';
         clearedSong.style.color = '';
       }
 
@@ -2954,12 +2957,12 @@
       moment.textContent = label;
       const song = document.createElement('span');
       song.className = 'program-song';
-      // Same "Not picked yet" link the standard moments get from
+      // Same "Make selection" link the standard moments get from
       // initMakeSelectionLinks, which runs before custom moments exist.
       const pick = document.createElement('a');
       pick.className = 'program-make-selection';
       pick.href = '#section-' + id;
-      pick.textContent = 'Not picked yet';
+      pick.textContent = 'Make selection';
       song.appendChild(pick);
       li.appendChild(moment);
       li.appendChild(song);
