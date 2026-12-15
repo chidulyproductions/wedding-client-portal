@@ -1,11 +1,25 @@
-// Fails if a page that build.sh copies references a local file that is not in dist/.
+// Fails if a page that build.sh copies references a local file that is not in dist/,
+// or if a page or our own module still points at a path outside /v/<hash>/.
 // Cloudflare serves only dist/, so a missing file works locally and breaks live.
+// Usage: node scripts/check-dist.js [dist folder]
 const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..");
-const dist = path.join(root, "dist");
+const dist = path.resolve(process.argv[2] || path.join(root, "dist"));
 const pages = fs.readdirSync(dist).filter((f) => f.endsWith(".html"));
 const missing = [];
+const { unversionedRefs, rewriteTargets } = require("./version-assets.js");
+const versions = fs.existsSync(path.join(dist, "v")) ? fs.readdirSync(path.join(dist, "v")) : [];
+if (versions.length !== 1) {
+  console.error(`dist/v/ should hold exactly one versioned folder, found: ${versions.join(", ") || "none"}`);
+  process.exit(1);
+}
+const vdir = path.join(dist, "v", versions[0]);
+const unversioned = [];
+for (const f of rewriteTargets(dist, vdir)) {
+  if (!fs.existsSync(f)) continue;
+  for (const ref of unversionedRefs(fs.readFileSync(f, "utf8"))) unversioned.push(`${path.relative(dist, f)} -> ${ref}`);
+}
 
 function check(ref, from) {
   if (!ref || /^(https?:|data:|mailto:|tel:|#|\/\/|javascript:)/i.test(ref)) return;
@@ -27,15 +41,15 @@ for (const page of pages) {
 (function walk(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
-    // Vendored libraries (assets/vendor) are third-party builds with their own
-    // dynamic imports; only our own code is checked.
-    if (e.isDirectory()) { if (path.relative(dist, f) !== path.join("assets", "vendor")) walk(f); }
+    // Vendored libraries stay in dist/assets/vendor, outside this walk: they are
+    // third-party builds with their own dynamic imports.
+    if (e.isDirectory()) walk(f);
     else if (f.endsWith(".js")) {
       const js = fs.readFileSync(f, "utf8");
       for (const m of js.matchAll(/\bimport\s*(?:[^'"()]*?\bfrom\s*)?\(?\s*["']([^"']+)["']/g)) check(m[1], f);
     }
   }
-})(path.join(dist, "assets"));
+})(path.join(vdir, "assets"));
 
 // setup.html hands these to pdf.js by folder, which no regex above can see.
 for (const f of ["pdf.worker.min.js", "wasm/jbig2.wasm", "wasm/openjpeg.wasm", "wasm/qcms_bg.wasm",
@@ -43,6 +57,10 @@ for (const f of ["pdf.worker.min.js", "wasm/jbig2.wasm", "wasm/openjpeg.wasm", "
   check("/assets/vendor/pdfjs-6.5.438/" + f, path.join(dist, "setup.html"));
 }
 
+if (unversioned.length) {
+  console.error("These point outside /v/<hash>/, so they 404 (scripts live only there now; see scripts/version-assets.js):\n  " + unversioned.join("\n  "));
+  process.exit(1);
+}
 if (missing.length) {
   console.error("dist/ is missing files that served pages reference:\n  " + missing.join("\n  "));
   process.exit(1);

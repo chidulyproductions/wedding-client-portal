@@ -180,7 +180,10 @@
   let pdfjs = null;
   async function pdfLib() {
     if (!pdfjs) {
-      pdfjs = await import("/assets/vendor/pdfjs-6.5.438/pdf.min.js");
+      // Loaded on first use. Kept outside /v/<hash>/ (scripts/version-assets.js),
+      // so a tab left open across a deploy still finds it.
+      try { pdfjs = await import("/assets/vendor/pdfjs-6.5.438/pdf.min.js"); }
+      catch (e) { console.log("pdf.js load error:", e); throw new Error("Couldn't load the PDF reader. Reload the page and try again."); }
       pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
     }
     return pdfjs;
