@@ -2163,8 +2163,10 @@
         const pw = previewWedding(c.data);
         mountNav(nav, { wedding: pw, weddings: [pw], current: 'music', preview: true });
         // Unlike the other preview pages, this one is not read-only: say so.
+        // mountNav replaced the Admin link, so the way back lives in the note.
         const note = document.createElement('span'); note.className = 'portal-nav-note';
-        note.textContent = 'Admin view: changes here are saved';
+        const back = document.createElement('a'); back.href = '/admin'; back.textContent = 'Back to admin';
+        note.append('Admin view: changes here are saved · ', back);
         strip.append(note);
       } catch (e) { console.log('Menu error:', e); }
     }

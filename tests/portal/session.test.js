@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { linkErrorFromHash, pickWedding, previewDecision, previewWedding, safeNext, signinOutcome, urlWithoutEmptyHash, wantsPreview } from "../../assets/portal/session.js";
+import { linkErrorFromHash, pickWedding, previewDecision, previewLabel, previewWedding, safeNext, signinOutcome, urlWithoutEmptyHash, wantsPreview } from "../../assets/portal/session.js";
 
 Deno.test("expired link is recognised", () => {
   assertEquals(linkErrorFromHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired"), "expired");
@@ -83,4 +83,12 @@ Deno.test("previewDecision: admin previews, others skip, errors are reported", (
   assertEquals(previewDecision({ data: false, error: null }), "skip");
   assertEquals(previewDecision({ data: null, error: null }), "skip");
   assertEquals(previewDecision({ data: null, error: { message: "network" } }), "error");
+});
+
+Deno.test("previewLabel says when the couple can't actually see this portal", () => {
+  const on = { name: "Ana & Bo", portal_on: true, deleted_at: null, stage: "booked" };
+  assertEquals(previewLabel(on), "Preview of Ana & Bo's portal (read-only)");
+  assertEquals(previewLabel({ ...on, portal_on: false }), "Preview of Ana & Bo's portal (read-only · portal switched off)");
+  assertEquals(previewLabel({ ...on, stage: "closed" }), "Preview of Ana & Bo's portal (read-only · closed)");
+  assertEquals(previewLabel({ ...on, deleted_at: "2026-01-01" }), "Preview of Ana & Bo's portal (read-only · archived)");
 });
