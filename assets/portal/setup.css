@@ -25,7 +25,8 @@ h3 { font-family: 'Bodoni Moda', Georgia, serif; font-weight: 400; font-size: 1.
 /* A marker sits centred on its point. touch-action: none so a drag moves the
    marker instead of scrolling the page. */
 .marker { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center;
-  gap: 2px; background: none; border: 0; padding: 0; font: inherit; cursor: grab; touch-action: none; z-index: 1; }
+  gap: 2px; background: none; border: 0; padding: 0; font: inherit; cursor: default; touch-action: none; z-index: 1; }
+.plan-figure.editable .marker { cursor: grab; }
 .marker .dot { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 4px; border-radius: 999px;
   font-size: .68rem; font-weight: 600; letter-spacing: .02em; color: #fff; background: #555;
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
@@ -40,7 +41,7 @@ h3 { font-family: 'Bodoni Moda', Georgia, serif; font-weight: 400; font-size: 1.
 .kind-power .dot, .chip.kind-power.on { background: #b5651d; }
 .kind-other .dot, .chip.kind-other.on { background: #6f6a6c; }
 
-.marker-editor { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px;
+.marker-editor { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 10px;
   padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .marker-editor input { flex: 1 1 200px; width: auto; }
 .marker-editor .btn { padding: 8px 14px; }

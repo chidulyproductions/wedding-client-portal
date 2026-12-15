@@ -241,7 +241,7 @@
         el("button", { type: "button", className: "btn-quiet", textContent: "Delete floorplan", on: { click: () => deletePlan(plan) } }));
     }
 
-    const fig = el("div", { className: "plan-figure", style: `aspect-ratio: ${plan.img_w} / ${plan.img_h}` });
+    const fig = el("div", { className: "plan-figure" + (canEdit ? " editable" : ""), style: `aspect-ratio: ${plan.img_w} / ${plan.img_h}` });
     if (urls[plan.image_path]) fig.append(el("img", { src: urls[plan.image_path], alt: `Floorplan: ${plan.name}`, draggable: false }));
     for (const m of mine) fig.append(markerNode(m, fig));
     if (canEdit) {
@@ -254,8 +254,9 @@
 
     const block = el("article", { className: "plan", dataset: { plan: plan.id } }, head, actions);
     if (canEdit) block.append(palette(plan));
-    block.append(fig, el("p", { className: "meta summary", textContent: markerSummary(mine) || "No markers yet." }));
+    // The editor sits above the plan, where it's still on screen on a tall floorplan.
     if (canEdit && selected && mine.some((m) => m.id === selected)) block.append(markerEditor(mine.find((m) => m.id === selected)));
+    block.append(fig, el("p", { className: "meta summary", textContent: markerSummary(mine) || "No markers yet." }));
     return block;
   }
 
