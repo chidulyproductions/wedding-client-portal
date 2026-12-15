@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  balanceAmount, formatUSD, lineAmount, markPaidChanges, moneyCardLine, nextDue, orderLines,
-  paymentPayload, safeHttpsUrl, shortDate,
+  balanceAmount, formatUSD, lineAmount, markPaidChanges, moneyCardLine as cardLine, nextDue, orderLines,
+  packageLine, paymentPayload, safeHttpsUrl, shortDate,
 } from "../../assets/portal/money-logic.js";
 
 const lines = [
@@ -16,7 +16,18 @@ Deno.test("formatUSD", () => {
   assertEquals(formatUSD(null), "");
 });
 
-Deno.test("shortDate", () => assertEquals(shortDate("2027-01-10"), "Jan 10"));
+Deno.test("shortDate: the year shows only when it isn't this year", () => {
+  const today = new Date("2027-06-01T12:00:00");
+  assertEquals(shortDate("2027-01-10", today), "Jan 10");
+  // A 2026 deposit next to a 2027 balance must not read as the later payment.
+  assertEquals(shortDate("2026-04-27", today), "Apr 27, 2026");
+});
+
+Deno.test("packageLine doesn't repeat a label that already says 'Your package'", () => {
+  assertEquals(packageLine({ label: "Pro", total: 5650 }), "Your package: Pro, $5,650.00");
+  assertEquals(packageLine({ label: "Your package", total: 5000 }), "Your package: $5,000.00");
+  assertEquals(packageLine(null), "You haven't chosen a package yet.");
+});
 
 Deno.test("balance: package total minus deposits, paid or not; extras are their own charges", () => {
   assertEquals(balanceAmount(lines, 5000), 2500);
@@ -61,6 +72,8 @@ Deno.test("nextDue is the earliest unpaid line with a date", () => {
 });
 
 Deno.test("moneyCardLine", () => {
+  const today = new Date("2027-06-01T12:00:00"); // the dates below are this year
+  const moneyCardLine = (l, t) => cardLine(l, t, today);
   assertEquals(moneyCardLine([], 5000), null);
   assertEquals(moneyCardLine(lines, 5000), "Uplights $200.00 due Mar 1");
   assertEquals(moneyCardLine(lines.map((l) => ({ ...l, paid_on: "2027-01-01" })), 5000), "Everything's paid");

@@ -29,7 +29,7 @@
 </main>
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { CARD_FEE_NOTE, formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
+  import { CARD_FEE_NOTE, formatUSD, lineAmount, orderLines, packageLine, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
   import { chosenEstimate } from "/assets/portal/estimates-logic.js";
   import { guardSection, mountNav, weddingParam } from "/assets/portal/nav.js";
 
@@ -51,9 +51,7 @@
 
   const chosen = chosenEstimate(eRes.data, wedding.chosen_estimate_id);
   const total = chosen ? Number(chosen.total) : null;
-  document.getElementById("package").textContent = chosen
-    ? `Your package: ${chosen.label}, ${formatUSD(chosen.total)}`
-    : "You haven't chosen a package yet.";
+  document.getElementById("package").textContent = packageLine(chosen);
 
   const lines = orderLines(pRes.data);
   const box = document.getElementById("lines");
