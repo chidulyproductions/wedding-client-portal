@@ -38,6 +38,7 @@ old link (query string kept) to clients.chiduly.com. Netlify is retired (site st
 | `admin-delete-client` | admin page | Deletes a client. |
 | `spotify-auth`, `spotify-callback` | admin page | OAuth connect for the DJ's Spotify account. `spotify-auth` is admin-only (POST with the admin's session) and returns the consent URL with a one-time, 10-minute `state` kept in `spotify_oauth_states` (`_shared/oauth_state.ts`); the callback uses it up and refuses any other, so nobody else's consent can replace the stored token and a leaked link can't be replayed. A failed connect just needs Connect Spotify pressed again. |
 | `spotify-export` | admin page | Builds Spotify playlists from a client's program. |
+| `wave-sync` | admin page, Pull from Wave | Fills a wedding's estimate (line items, discounts, PDF) and deposit/balance lines from a Wave invoice or estimate, matched on Wave ids so pulls repeat safely. Admin-only. Secrets `WAVE_TOKEN`, `WAVE_BUSINESS_ID`. Design: `docs/designs/wave-sync.md`. |
 | `notify-pick` | estimates page, after a pick | Emails Chris once per package pick. Reads the pick with the couple's own session through `claim_pick_notice()`, which returns it only once. Never emails the couple. |
 
 `load-selections` and `save-selection` were deployed in March 2026 and their source was never
@@ -62,7 +63,7 @@ pgTAP tests in `supabase/tests/database/`); `supabase/migrations-applied/` is th
 - `admins` — user ids allowed into the admin page (`is_admin()`).
 - `wedding_selections` — client_key, section_id, spotify_url, audio_url, audio_name, song_title, artist, notes, updated_at, user_id, entered_by. Unique on `(client_key, section_id)`. Policies: admin; member of a switched-on wedding; anyone for a key no switched-on wedding owns (`key_is_open`, the legacy path).
 - `todos`, `todo_template` — shared to-do list per wedding; couples change it only through the `todo_*` RPCs, the admin through `admin_todo_*`. Chris's private items never reach the couple.
-- `estimates`, `payments` — a wedding's packages (label, total, deposit, PDF path) and payment lines (deposit, balance or extra; a balance with no amount is worked out from the chosen total, extras and paid lines). Admin writes; members read their own. The couple picks through `choose_estimate()`, only while quoted.
+- `estimates`, `payments` — a wedding's packages (label, total, deposit, PDF path, line `items` and `discounts` from Wave) and payment lines (deposit, balance or extra; a balance with no amount is worked out from the chosen total, extras and paid lines). Admin writes; members read their own. The couple picks through `choose_estimate()`, only while quoted.
 - `spotify_tokens`, `spotify_playlists` — service role / admin only.
 
 ### Supabase Storage
