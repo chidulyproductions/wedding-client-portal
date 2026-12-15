@@ -65,7 +65,7 @@ export function weddingParam({ wedding, weddings, preview = false }) {
 export function navFor({ wedding, weddings, current, preview = false }) {
   return navItems({
     stage: wedding.stage,
-    role: wedding.role || "couple",
+    role: wedding.role,
     current,
     weddingId: weddingParam({ wedding, weddings, preview }),
     music: { name: wedding.name, date: wedding.wedding_date },
@@ -77,10 +77,19 @@ export function mountNav(nav, opts) {
   if (nav) renderNav(nav, navFor(opts));
 }
 
+export function homeUrl(weddingId = null) {
+  return "/home" + (weddingId ? `?w=${encodeURIComponent(weddingId)}` : "");
+}
+
+// Where to send someone who may not open this section, or null if they may.
+export function guardTarget(wedding, key, weddingId = null) {
+  return sectionAllowed({ stage: wedding.stage, role: wedding.role }, key) ? null : homeUrl(weddingId);
+}
+
 // For pages a planner (or a couple at the wrong stage) may not open: send them
 // Home instead of showing an empty page. Returns false when it redirected.
 export function guardSection(wedding, key, weddingId = null) {
-  if (sectionAllowed({ stage: wedding.stage, role: wedding.role || "couple" }, key)) return true;
-  location.replace("/home" + (weddingId ? `?w=${encodeURIComponent(weddingId)}` : ""));
-  return false;
+  const target = guardTarget(wedding, key, weddingId);
+  if (target) location.replace(target);
+  return !target;
 }

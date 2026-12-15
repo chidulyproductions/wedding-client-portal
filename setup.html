@@ -16,7 +16,6 @@
   <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
   <h1>Setup Plan</h1>
   <p class="sub" id="intro">Loading…</p>
-  <p class="edit-note" id="edit-note" hidden></p>
 
   <section aria-labelledby="plans-h">
     <h2 id="plans-h">Floorplans</h2>
@@ -71,36 +70,40 @@
 
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { mountNav, weddingParam } from "/assets/portal/nav.js";
+  import { homeUrl, mountNav, weddingParam } from "/assets/portal/nav.js";
   import {
-    MARKER_KINDS, PHOTO_CAP, PHOTO_MAX_PX, PLAN_MAX_PX, SOURCES, fileKind, fitWithin, kindInfo,
-    markerSummary, photoRoom, pointToFraction, setupAccess, storagePath, updatedLine,
+    FILE_MAX_BYTES, LINK_SECONDS, MARKER_KINDS, PHOTO_CAP, PHOTO_MAX_PX, PHOTO_QUALITY, PLAN_CAP, PLAN_MAX_PX,
+    PNG_MAX_BYTES, SOURCES, THUMB_PX, changeError, defaultSource, fileKind, fitWithin, kindInfo, linkIsFresh,
+    looksBlank, markerSummary, nudge, photoBatchMessage, photoRoom, photosMeta, planPictureType, pointToFraction,
+    setupAccess, storagePath, updatedLine, withTimeout,
   } from "/assets/portal/setup-logic.js";
 
   const PDFJS = "/assets/vendor/pdfjs-6.5.438/";
   const BUCKET = "setup-files";
+  const DB_MS = 20000, UPLOAD_MS = 120000, PDF_MS = 45000;
+  const TIMED_OUT = "The connection timed out. Check your signal and try again.";
   const $ = (id) => document.getElementById(id);
 
   $("out").addEventListener("click", signOut);
-  const { sb, wedding, weddings, preview } = await requireWedding();
+  const { sb, wedding, weddings, preview } = await requireWedding({ previewEditable: true });
   const wid = weddingParam({ wedding, weddings, preview });
   mountNav($("nav"), { wedding, weddings, preview, current: "setup" });
 
   // Chris (preview) can always view and edit, as on the music page. Anyone
   // else the menu wouldn't offer Setup to is sent Home.
-  const access = setupAccess({ role: wedding.role || "couple", stage: wedding.stage, admin: preview });
-  if (!access.view) { location.replace("/home" + (wid ? `?w=${encodeURIComponent(wid)}` : "")); await new Promise(() => {}); }
+  const access = setupAccess({ role: wedding.role, stage: wedding.stage, admin: preview });
+  if (!access.view) { location.replace(homeUrl(wid)); await new Promise(() => {}); }
   const canEdit = access.edit;
 
   const dateText = new Date(wedding.wedding_date + "T12:00:00").toLocaleDateString("en-US",
     { month: "long", day: "numeric", year: "numeric" });
   $("intro").textContent = [wedding.name, dateText, wedding.venue].filter(Boolean).join(" · ");
-  if (preview) { $("edit-note").hidden = false; $("edit-note").textContent = "Admin view: changes here are saved."; }
   if (canEdit) { $("add-plan").hidden = false; $("add-photos").hidden = false; }
   for (const s of SOURCES) {
     $("photo-source").append(new Option(s.label, s.value));
     $("v-source").append(new Option(s.label, s.value));
   }
+  $("photo-source").value = defaultSource(wedding.role);
   $("v-source").prepend(new Option("Source not set", ""));
 
   function el(tag, props = {}, ...children) {
@@ -118,11 +121,18 @@
     target.className = "msg" + (isError ? " error" : "");
   }
 
+  // Every database call has a time limit, and a timeout reads like any other error.
+  async function db(query, ms = DB_MS) {
+    try { return await withTimeout(query, ms, TIMED_OUT); }
+    catch (e) { return { data: null, error: { message: e.message || String(e) } }; }
+  }
+
   // ── Images ──────────────────────────────────────────────────────────────
-  // Decode any picture the browser can read. createImageBitmap first; an <img>
-  // as the fallback, which is how Safari reads iPhone HEIC photos.
+  // Decode any picture the browser can read, turned the way the camera held
+  // it. createImageBitmap first; an <img> as the fallback, which is how
+  // Safari reads iPhone HEIC photos (and <img> follows the photo's rotation).
   async function decode(file) {
-    try { return await createImageBitmap(file); } catch { /* try the <img> route */ }
+    try { return await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { /* try the <img> route */ }
     const url = URL.createObjectURL(file);
     try {
       const img = new Image();
@@ -133,27 +143,65 @@
   }
   const widthOf = (src) => src.naturalWidth || src.width;
   const heightOf = (src) => src.naturalHeight || src.height;
+  const release = (src) => { try { src?.close?.(); } catch { /* not a bitmap */ } };
+  // Safari keeps a canvas's memory until its size is zero.
+  const freeCanvas = (c) => { c.width = 0; c.height = 0; };
 
   function toBlob(canvas, type, quality) {
-    return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't encode the picture"))), type, quality));
+    return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("Couldn't save the picture"))), type, quality));
   }
-
-  async function shrink(src, max, type, quality) {
+  function drawTo(src, max) {
     const size = fitWithin(widthOf(src), heightOf(src), max);
     const canvas = el("canvas", { width: size.w, height: size.h });
     const ctx = canvas.getContext("2d");
-    if (type === "image/jpeg") { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size.w, size.h); }
+    if (!ctx) throw new Error("This device ran out of memory for pictures. Try fewer at a time.");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size.w, size.h);
     ctx.drawImage(src, 0, 0, size.w, size.h);
-    return { blob: await toBlob(canvas, type, quality), w: size.w, h: size.h };
+    return canvas;
+  }
+  // A plan picture: PNG for line drawings, JPEG when the PNG would be too big.
+  async function planBlob(canvas, type) {
+    let blob = await toBlob(canvas, type, 0.9);
+    if (blob.type === "image/png" && blob.size > PNG_MAX_BYTES) blob = await toBlob(canvas, "image/jpeg", 0.9);
+    return blob;
+  }
+  // Nothing drawn on it (a scanned PDF whose picture didn't decode, say).
+  function canvasIsBlank(canvas) {
+    const small = el("canvas", { width: 256, height: 256 });
+    const ctx = small.getContext("2d");
+    if (!ctx) return false;
+    ctx.drawImage(canvas, 0, 0, 256, 256);
+    const blank = looksBlank(ctx.getImageData(0, 0, 256, 256).data, 250);
+    freeCanvas(small);
+    return blank;
   }
 
+  // ── PDFs ────────────────────────────────────────────────────────────────
   let pdfjs = null;
-  async function loadPdf(file) {
+  async function pdfLib() {
     if (!pdfjs) {
-      pdfjs = await import(PDFJS + "pdf.min.js");
+      pdfjs = await import("/assets/vendor/pdfjs-6.5.438/pdf.min.js");
       pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
     }
-    return pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    return pdfjs;
+  }
+  // The open PDF and the file it came from. A newer pick wins, so a slow
+  // first file can't end up paired with a second.
+  let pdfState = null, pickGen = 0;
+  async function dropPdf() {
+    const state = pdfState; pdfState = null;
+    try { await state?.task.destroy(); } catch { /* already gone */ }
+  }
+  async function openPdf(file) {
+    const lib = await pdfLib();
+    const task = lib.getDocument({
+      data: new Uint8Array(await file.arrayBuffer()),
+      wasmUrl: PDFJS + "wasm/", standardFontDataUrl: PDFJS + "standard_fonts/",
+      cMapUrl: PDFJS + "cmaps/", cMapPacked: true, iccUrl: PDFJS + "iccs/",
+      isEvalSupported: false,
+    });
+    try { return { task, doc: await withTimeout(task.promise, PDF_MS, "Reading the PDF took too long.") }; }
+    catch (e) { task.destroy(); throw e; }
   }
   async function renderPdfPage(doc, pageNo) {
     const page = await doc.getPage(pageNo);
@@ -161,41 +209,103 @@
     const viewport = page.getViewport({ scale: PLAN_MAX_PX / Math.max(base.width, base.height) });
     const canvas = el("canvas", { width: Math.floor(viewport.width), height: Math.floor(viewport.height) });
     const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("This device ran out of memory for the PDF. Try a PNG or JPG of the page.");
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    // canvas is the current parameter; canvasContext keeps older builds working.
-    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-    return { blob: await toBlob(canvas, "image/png"), w: canvas.width, h: canvas.height };
+    const render = page.render({ canvas, canvasContext: ctx, viewport });
+    try { await withTimeout(render.promise, PDF_MS, "Drawing the PDF page took too long."); }
+    catch (e) { render.cancel(); throw e; }
+    finally { page.cleanup(); }
+    try {
+      if (canvasIsBlank(canvas)) {
+        throw new Error("That page came out blank here. Save it as a PNG or JPG from your PDF app and add that instead.");
+      }
+      return { blob: await planBlob(canvas, "image/png"), w: canvas.width, h: canvas.height };
+    } finally { freeCanvas(canvas); }
   }
 
+  // ── Files and links ─────────────────────────────────────────────────────
   async function upload(blob, ext, contentType) {
     const path = storagePath(wedding.client_id, ext, crypto.randomUUID());
-    const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType, upsert: false });
-    if (error) throw new Error(error.message);
+    const { error } = await db(sb.storage.from(BUCKET).upload(path, blob, { contentType, upsert: false }), UPLOAD_MS);
+    if (error) {
+      throw new Error(/row-level security|policy/i.test(error.message)
+        ? "There's no room left for this wedding's files. Delete some, or ask Chris."
+        : error.message);
+    }
     return path;
   }
   async function removeFiles(paths) {
     const list = paths.filter(Boolean);
     if (!list.length) return null;
-    const { error } = await sb.storage.from(BUCKET).remove(list);
+    const { error } = await db(sb.storage.from(BUCKET).remove(list));
+    if (error) console.log("File removal error:", error, list);
     return error;
   }
-  async function signedUrls(paths) {
-    if (!paths.length) return {};
-    const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(paths, 600);
-    if (error) throw error;
-    return Object.fromEntries((data || []).filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+  // Insert a row whose id we chose. If the answer is lost, look before
+  // calling it a failure: removing the files of a row that did save would
+  // leave it pointing at nothing.
+  async function insertRow(table, row) {
+    const res = await db(sb.from(table).insert(row));
+    if (!res.error) return;
+    const check = await db(sb.from(table).select("id").eq("id", row.id).maybeSingle());
+    if (!check.error && check.data) return;
+    const err = new Error(res.error.message);
+    err.keepFiles = !!check.error;   // couldn't tell: an orphan file beats a broken row
+    throw err;
   }
 
+  // Signed links, kept and reused until they're old, so the browser's cache
+  // isn't defeated by a fresh link on every redraw.
+  const links = new Map();     // path -> { url, at }
+  const imgs = new Map();      // path -> <img>, kept so a redraw doesn't decode it again
+  async function sign(paths) {
+    const now = Date.now();
+    const need = [...new Set(paths.filter(Boolean))].filter((p) => !linkIsFresh(links.get(p)?.at, now));
+    if (!need.length) return;
+    const { data, error } = await db(sb.storage.from(BUCKET).createSignedUrls(need, LINK_SECONDS));
+    if (error) throw error;
+    for (const d of data || []) if (d.signedUrl) links.set(d.path, { url: d.signedUrl, at: now });
+  }
+  const urlOf = (path) => links.get(path)?.url || null;
+  const loaded = (img) => img.complete && img.naturalWidth > 0;
+  function storedImg(path, props) {
+    let img = imgs.get(path);
+    if (!img) {
+      img = el("img", { ...props, src: urlOf(path) || "" });
+      let retried = false;
+      img.addEventListener("error", async () => {
+        if (retried || !urlOf(path)) return;
+        retried = true;
+        links.delete(path);
+        try { await sign([path]); img.src = urlOf(path) || ""; } catch { /* the error message below covers it */ }
+      });
+      imgs.set(path, img);
+    } else if (!loaded(img) && urlOf(path) && img.src !== urlOf(path)) {
+      img.src = urlOf(path);
+    }
+    return img;
+  }
+  // A page left open (a locked phone mid-walkthrough): re-sign before old
+  // links run out, and point any picture not yet loaded at its new link.
+  async function freshenLinks() {
+    if (document.visibilityState !== "visible" || !imgs.size) return;
+    try { await sign([...imgs.keys()]); } catch (e) { console.log("Signed URL error:", e); return; }
+    for (const [path, img] of imgs) if (!loaded(img) && urlOf(path)) img.src = urlOf(path);
+  }
+  document.addEventListener("visibilitychange", freshenLinks);
+  setInterval(freshenLinks, 60000);
+
   // ── Floorplans ──────────────────────────────────────────────────────────
-  let plans = [], markers = [], photos = [], urls = {}, urlsFailed = false;
+  let plans = [], markers = [], photos = [], linksFailed = false;
   let placing = null;      // { planId, kind } while a palette button is armed
   let selected = null;     // marker id open in the editor
+  let dragging = false, renderPending = false;
 
   async function load() {
     const [p, m, ph] = await Promise.all([
-      sb.from("setup_plans").select("*").eq("client_id", wedding.client_id).order("sort").order("created_at"),
-      sb.from("setup_markers").select("*").eq("client_id", wedding.client_id).order("created_at"),
-      sb.from("venue_photos").select("*").eq("client_id", wedding.client_id).order("sort").order("created_at"),
+      db(sb.from("setup_plans").select("*").eq("client_id", wedding.client_id).order("sort").order("created_at")),
+      db(sb.from("setup_markers").select("*").eq("client_id", wedding.client_id).order("created_at")),
+      db(sb.from("venue_photos").select("*").eq("client_id", wedding.client_id).order("sort").order("created_at")),
     ]);
     if (p.error || m.error || ph.error) {
       console.log("Setup load error:", p.error || m.error || ph.error);
@@ -204,19 +314,27 @@
     }
     plans = p.data; markers = m.data; photos = ph.data;
     try {
-      urls = await signedUrls([...plans.map((x) => x.image_path), ...plans.map((x) => x.pdf_path).filter(Boolean), ...photos.map((x) => x.path)]);
-      urlsFailed = false;
+      await sign([...plans.map((x) => x.image_path), ...photos.map((x) => x.thumb_path || x.path)]);
+      linksFailed = false;
     } catch (e) {
       console.log("Signed URL error:", e);
-      urls = {}; urlsFailed = true;
+      linksFailed = true;
     }
     return true;
   }
 
   function renderPlans() {
+    // A redraw mid-drag would pull the marker out from under the finger.
+    if (dragging) { renderPending = true; return; }
+    renderPending = false;
     const box = $("plans");
     box.replaceChildren();
-    if (urlsFailed) box.append(el("p", { className: "msg error", textContent: "The pictures didn't load. Refresh to try again." }));
+    if (linksFailed) box.append(el("p", { className: "msg error", textContent: "The pictures didn't load. Refresh to try again." }));
+    if (canEdit) {
+      const full = plans.length >= PLAN_CAP;
+      $("plan-add-btn").disabled = full;
+      if (full) say($("plan-msg"), `This wedding has ${PLAN_CAP} floorplans, the most it can hold. Delete one to add another.`);
+    }
     if (!plans.length) {
       box.append(el("p", { className: "meta", textContent: canEdit
         ? "No floorplans yet. Add the venue's layout below, then mark where everything goes."
@@ -232,8 +350,9 @@
       el("h3", { textContent: plan.name }),
       el("span", { className: "meta", textContent: updatedLine(plan.updated_at, plan.updated_by) }));
     const actions = el("div", { className: "plan-actions" });
-    if (plan.pdf_path && urls[plan.pdf_path]) {
-      actions.append(el("a", { href: urls[plan.pdf_path], target: "_blank", rel: "noopener", textContent: "Original PDF" }));
+    if (plan.pdf_path) {
+      actions.append(el("button", { type: "button", className: "btn-quiet", textContent: "Original PDF",
+        on: { click: () => openFile(plan.pdf_path) } }));
     }
     if (canEdit) {
       actions.append(
@@ -242,7 +361,8 @@
     }
 
     const fig = el("div", { className: "plan-figure" + (canEdit ? " editable" : ""), style: `aspect-ratio: ${plan.img_w} / ${plan.img_h}` });
-    if (urls[plan.image_path]) fig.append(el("img", { src: urls[plan.image_path], alt: `Floorplan: ${plan.name}`, draggable: false }));
+    if (urlOf(plan.image_path)) fig.append(storedImg(plan.image_path, { alt: `Floorplan: ${plan.name}`, draggable: false }));
+    else if (!linksFailed) fig.append(el("p", { className: "missing", textContent: "This floorplan's picture is missing. Delete it and add it again." }));
     for (const m of mine) fig.append(markerNode(m, fig));
     if (canEdit) {
       fig.addEventListener("click", (e) => {
@@ -254,10 +374,26 @@
 
     const block = el("article", { className: "plan", dataset: { plan: plan.id } }, head, actions);
     if (canEdit) block.append(palette(plan));
-    // The editor sits above the plan, where it's still on screen on a tall floorplan.
+    block.append(fig);
+    // Below the plan, pinned to the bottom of the screen while the plan is in
+    // view, so opening it never moves the plan under the finger.
     if (canEdit && selected && mine.some((m) => m.id === selected)) block.append(markerEditor(mine.find((m) => m.id === selected)));
-    block.append(fig, el("p", { className: "meta summary", textContent: markerSummary(mine) || "No markers yet." }));
+    block.append(el("p", { className: "meta summary", textContent: markerSummary(mine) || "No markers yet." }));
     return block;
+  }
+
+  // Opens a stored file in a new tab. The tab opens first, so a pop-up
+  // blocker doesn't stop it while the link is being signed.
+  async function openFile(path) {
+    const tab = window.open("", "_blank");
+    try {
+      await sign([path]);
+      if (!urlOf(path)) throw new Error("missing");
+      if (tab) { tab.opener = null; tab.location.href = urlOf(path); } else location.href = urlOf(path);
+    } catch (e) {
+      tab?.close();
+      alert("That file didn't open. Refresh the page and try again.");
+    }
   }
 
   function palette(plan) {
@@ -274,23 +410,33 @@
     return bar;
   }
 
+  async function saveMove(m, p) {
+    const err = changeError(await db(sb.from("setup_markers").update(p).eq("id", m.id).select("id")), "That move");
+    if (err) { alert(err); await refresh(); return; }
+    Object.assign(m, p);
+    await refreshPlanStamp(m.plan_id);
+  }
+
   function markerNode(m, fig) {
     const info = kindInfo(m.kind);
     const node = el("button", {
       type: "button", className: `marker kind-${info.kind}` + (m.id === selected ? " selected" : ""),
       style: `left:${m.x * 100}%; top:${m.y * 100}%`,
       title: m.label ? `${info.label}: ${m.label}` : info.label,
-      "aria-label": m.label ? `${info.label}: ${m.label}` : info.label,
+      "aria-label": (m.label ? `${info.label}: ${m.label}` : info.label) + (canEdit ? ". Arrow keys move it." : ""),
     }, el("span", { className: "dot", textContent: info.short }));
     if (m.label) node.append(el("span", { className: "tag", textContent: m.label }));
     if (!canEdit) return node;
 
-    // Drag to move; a tap without movement opens the editor.
+    // Drag to move (saved on release). A tap without movement opens the
+    // editor, in the click that follows, so the redraw can't catch a second
+    // tap on iOS.
     let start = null, moved = false;
     node.addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return;
       e.preventDefault();
       node.setPointerCapture(e.pointerId);
-      start = { x: e.clientX, y: e.clientY }; moved = false;
+      start = { x: e.clientX, y: e.clientY }; moved = false; dragging = true;
     });
     node.addEventListener("pointermove", (e) => {
       if (!start) return;
@@ -301,34 +447,53 @@
     });
     node.addEventListener("pointerup", async (e) => {
       if (!start) return;
-      start = null;
-      if (!moved) { selected = selected === m.id ? null : m.id; placing = null; renderPlans(); return; }
-      const p = pointToFraction(e.clientX, e.clientY, fig.getBoundingClientRect());
-      const { error } = await sb.from("setup_markers").update(p).eq("id", m.id);
-      if (error) { alert("That move didn't save: " + error.message); await refresh(); return; }
-      Object.assign(m, p);
-      await refreshPlanStamp(m.plan_id);
+      start = null; dragging = false;
+      if (!moved) { if (renderPending) renderPlans(); return; }
+      await saveMove(m, pointToFraction(e.clientX, e.clientY, fig.getBoundingClientRect()));
     });
-    node.addEventListener("pointercancel", () => { start = null; renderPlans(); });
+    node.addEventListener("pointercancel", () => { start = null; dragging = false; moved = false; renderPlans(); });
+    node.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (moved) { moved = false; return; }
+      selected = selected === m.id ? null : m.id; placing = null; renderPlans();
+      if (selected) document.querySelector(`.plan[data-plan="${m.plan_id}"] .marker-editor input`)?.focus({ preventScroll: true });
+    });
+    // Keyboard: arrows move it, saved once the keys stop.
+    let pending = null, timer = null;
+    node.addEventListener("keydown", (e) => {
+      const p = nudge(pending || m, e.key, e.shiftKey);
+      if (!p) return;
+      e.preventDefault();
+      pending = p;
+      node.style.left = `${p.x * 100}%`; node.style.top = `${p.y * 100}%`;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const to = pending; pending = null;
+        await saveMove(m, to);
+        document.querySelector(`.marker[data-id="${m.id}"]`)?.focus();
+      }, 500);
+    });
+    node.dataset.id = m.id;
     return node;
   }
 
   function markerEditor(m) {
     const info = kindInfo(m.kind);
-    const input = el("input", { type: "text", maxLength: 60, value: m.label || "", placeholder: `Label (e.g. ${info.kind === "power" ? "East wall outlet" : "By the stage"})` });
+    const input = el("input", { type: "text", maxLength: 60, value: m.label || "", "aria-label": `${info.label} label`,
+      placeholder: `Label (e.g. ${info.kind === "power" ? "East wall outlet" : "By the stage"})` });
     const status = el("p", { className: "msg", role: "status" });
     return el("div", { className: "marker-editor" },
       el("strong", { textContent: info.label }),
       input,
       el("button", { type: "button", className: "btn", textContent: "Save label", on: { click: async () => {
         const label = input.value.trim() || null;
-        const { error } = await sb.from("setup_markers").update({ label }).eq("id", m.id);
-        if (error) return say(status, "Didn't save: " + error.message, true);
+        const err = changeError(await db(sb.from("setup_markers").update({ label }).eq("id", m.id).select("id")), "The label");
+        if (err) return say(status, err, true);
         m.label = label; await refreshPlanStamp(m.plan_id);
       } } }),
       el("button", { type: "button", className: "btn-quiet", textContent: "Delete marker", on: { click: async () => {
-        const { error } = await sb.from("setup_markers").delete().eq("id", m.id);
-        if (error) return say(status, "Didn't delete: " + error.message, true);
+        const err = changeError(await db(sb.from("setup_markers").delete().eq("id", m.id).select("id")), "The delete");
+        if (err) return say(status, err, true);
         markers = markers.filter((x) => x.id !== m.id); selected = null; await refreshPlanStamp(m.plan_id);
       } } }),
       el("button", { type: "button", className: "btn-quiet", textContent: "Done", on: { click: () => { selected = null; renderPlans(); } } }),
@@ -337,8 +502,8 @@
 
   async function addMarker(plan, kind, p) {
     placing = null;
-    const { data, error } = await sb.from("setup_markers")
-      .insert({ plan_id: plan.id, client_id: wedding.client_id, kind, x: p.x, y: p.y }).select().single();
+    const { data, error } = await db(sb.from("setup_markers")
+      .insert({ plan_id: plan.id, client_id: wedding.client_id, kind, x: p.x, y: p.y }).select().single());
     if (error) { alert("That marker didn't save: " + error.message); renderPlans(); return; }
     markers.push(data); selected = data.id;
     await refreshPlanStamp(plan.id);
@@ -346,7 +511,7 @@
 
   // A marker change re-stamps its plan in the database; fetch the new stamp.
   async function refreshPlanStamp(planId) {
-    const { data } = await sb.from("setup_plans").select("updated_at, updated_by").eq("id", planId).maybeSingle();
+    const { data } = await db(sb.from("setup_plans").select("updated_at, updated_by").eq("id", planId).maybeSingle());
     const plan = plans.find((p) => p.id === planId);
     if (plan && data) Object.assign(plan, data);
     renderPlans();
@@ -355,23 +520,24 @@
   async function renamePlan(plan) {
     const name = (prompt("Floorplan name", plan.name) || "").trim();
     if (!name || name === plan.name) return;
-    const { data, error } = await sb.from("setup_plans").update({ name: name.slice(0, 60) }).eq("id", plan.id).select().single();
-    if (error) return alert("Didn't rename: " + error.message);
-    Object.assign(plan, data); renderPlans();
+    const res = await db(sb.from("setup_plans").update({ name: name.slice(0, 60) }).eq("id", plan.id).select());
+    const err = changeError(res, "The new name");
+    if (err) return alert(err);
+    Object.assign(plan, res.data[0]); renderPlans();
   }
 
   async function deletePlan(plan) {
     if (!confirm(`Delete the floorplan "${plan.name}" and its markers? This can't be undone.`)) return;
-    const { error } = await sb.from("setup_plans").delete().eq("id", plan.id);
-    if (error) return alert("Didn't delete: " + error.message);
+    const err = changeError(await db(sb.from("setup_plans").delete().eq("id", plan.id).select("id")), "The delete");
+    if (err) return alert(err);
     const fileErr = await removeFiles([plan.image_path, plan.pdf_path]);
     if (fileErr) alert(`The floorplan is gone, but its file wasn't removed (${fileErr.message}). Tell Chris.`);
     await refresh();
   }
 
-  let pdfDoc = null;
   $("plan-file").addEventListener("change", async () => {
-    pdfDoc = null;
+    const gen = ++pickGen;
+    await dropPdf();
     $("plan-page-row").hidden = true;
     say($("plan-msg"), "");
     const file = $("plan-file").files[0];
@@ -379,16 +545,19 @@
     const kind = fileKind(file);
     if (!kind) return say($("plan-msg"), "That isn't a PDF or a picture.", true);
     if (kind !== "pdf") return;
+    if (file.size > FILE_MAX_BYTES) return say($("plan-msg"), "That PDF is over 15 MB. Save the page as a PNG or JPG and add that instead.", true);
+    say($("plan-msg"), "Reading the PDF…");
     try {
-      say($("plan-msg"), "Reading the PDF…");
-      pdfDoc = await loadPdf(file);
+      const opened = await openPdf(file);
+      if (gen !== pickGen) { opened.task.destroy(); return; }
+      pdfState = { file, ...opened };
       const sel = $("plan-page"); sel.replaceChildren();
-      for (let i = 1; i <= pdfDoc.numPages; i++) sel.append(new Option(`Page ${i}`, String(i)));
-      $("plan-page-row").hidden = pdfDoc.numPages < 2;
+      for (let i = 1; i <= opened.doc.numPages; i++) sel.append(new Option(`Page ${i}`, String(i)));
+      $("plan-page-row").hidden = opened.doc.numPages < 2;
       say($("plan-msg"), "");
     } catch (e) {
       console.log("PDF error:", e);
-      say($("plan-msg"), "That PDF couldn't be read. Try exporting the page as a PNG or JPG instead.", true);
+      if (gen === pickGen) say($("plan-msg"), "That PDF couldn't be read here. Save the page as a PNG or JPG and add that instead.", true);
     }
   });
 
@@ -399,41 +568,43 @@
     if (!name || !file) return say($("plan-msg"), "A name and a file, please.", true);
     const kind = fileKind(file);
     if (!kind) return say($("plan-msg"), "That isn't a PDF or a picture.", true);
-    if (kind === "pdf" && !pdfDoc) return say($("plan-msg"), "That PDF couldn't be read. Try a PNG or JPG instead.", true);
-    if (file.size > 15 * 1024 * 1024) return say($("plan-msg"), "That file is over 15 MB. Try a smaller export.", true);
+    if (kind === "pdf" && pdfState?.file !== file) {
+      return say($("plan-msg"), $("plan-msg").textContent === "Reading the PDF…" ? "Still reading the PDF. One moment." : "That PDF couldn't be read here. Save the page as a PNG or JPG instead.", true);
+    }
     $("plan-add-btn").disabled = true;
     const uploaded = [];
     try {
       say($("plan-msg"), "Preparing the floorplan…");
       let pic, pdfPath = null;
       if (kind === "pdf") {
-        pic = await renderPdfPage(pdfDoc, Number($("plan-page").value || 1));
+        pic = await renderPdfPage(pdfState.doc, Number($("plan-page").value || 1));
         say($("plan-msg"), "Uploading…");
         pdfPath = await upload(file, "pdf", "application/pdf"); uploaded.push(pdfPath);
       } else {
         let src;
         try { src = await decode(file); }
         catch { throw new Error("This browser can't read that picture. Save it as a JPG or PNG and try again."); }
-        // Line drawings stay sharp as PNG; a photo of a plan is fine as JPEG.
-        const png = file.type === "image/png";
-        pic = await shrink(src, PLAN_MAX_PX, png ? "image/png" : "image/jpeg", 0.9);
+        try {
+          const canvas = drawTo(src, PLAN_MAX_PX);
+          try { pic = { blob: await planBlob(canvas, planPictureType(file.type)), w: canvas.width, h: canvas.height }; }
+          finally { freeCanvas(canvas); }
+        } finally { release(src); }
         say($("plan-msg"), "Uploading…");
       }
       const imagePath = await upload(pic.blob, pic.blob.type === "image/png" ? "png" : "jpg", pic.blob.type);
       uploaded.push(imagePath);
-      const { error } = await sb.from("setup_plans").insert({
-        client_id: wedding.client_id, name: name.slice(0, 60), image_path: imagePath, pdf_path: pdfPath,
-        img_w: pic.w, img_h: pic.h, sort: plans.length,
+      await insertRow("setup_plans", {
+        id: crypto.randomUUID(), client_id: wedding.client_id, name: name.slice(0, 60), image_path: imagePath,
+        pdf_path: pdfPath, img_w: pic.w, img_h: pic.h, sort: plans.length,
       });
-      if (error) throw new Error(error.message);
-      $("add-plan").reset(); pdfDoc = null; $("plan-page-row").hidden = true;
+      $("add-plan").reset(); await dropPdf(); $("plan-page-row").hidden = true;
       say($("plan-msg"), "Added. Pick a marker above the plan, then tap where it goes.");
       await refresh();
     } catch (err) {
-      await removeFiles(uploaded);
+      if (!err.keepFiles) await removeFiles(uploaded);
       say($("plan-msg"), err.message || "That didn't work. Try again.", true);
     } finally {
-      $("plan-add-btn").disabled = false;
+      $("plan-add-btn").disabled = plans.length >= PLAN_CAP;
     }
   });
 
@@ -443,16 +614,13 @@
   function renderPhotos() {
     const grid = $("photos");
     grid.replaceChildren();
-    const latest = photos.reduce((a, p) => (!a || p.created_at > a.created_at ? p : a), null);
-    $("photos-meta").textContent = photos.length
-      ? [`${photos.length} photo${photos.length === 1 ? "" : "s"}`,
-         latest ? updatedLine(latest.created_at, latest.added_by).replace("Updated", "Last added") : ""].filter(Boolean).join(" · ")
-      : (canEdit ? "No photos yet. Add walkthrough shots, the planner's photos or pictures from the venue's website."
-                 : "No venue photos yet.");
+    $("photos-meta").textContent = photosMeta(photos, canEdit);
     photos.forEach((p, i) => {
       const fig = el("button", { type: "button", className: "photo", on: { click: () => openViewer(i) },
         "aria-label": p.caption || `Venue photo ${i + 1}` });
-      if (urls[p.path]) fig.append(el("img", { src: urls[p.path], alt: "", loading: "lazy" }));
+      const thumb = p.thumb_path || p.path;
+      if (urlOf(thumb)) fig.append(storedImg(thumb, { alt: "", loading: "lazy" }));
+      else if (!linksFailed) fig.append(el("span", { className: "missing", textContent: "Picture missing" }));
       if (p.caption) fig.append(el("span", { className: "cap", textContent: p.caption }));
       grid.append(fig);
     });
@@ -460,6 +628,32 @@
       const room = PHOTO_CAP - photos.length;
       $("photo-add-btn").disabled = room <= 0;
       if (room <= 0) say($("photo-msg"), `This wedding has ${PHOTO_CAP} photos, the most it can hold. Delete one to add another.`);
+    }
+  }
+
+  async function addPhoto(file, source, sort) {
+    if (fileKind(file) !== "image") throw new Error("not a picture");
+    let src;
+    try { src = await decode(file); } catch { throw new Error("this browser can't read it (save it as a JPG)"); }
+    let full, thumb;
+    try {
+      const canvas = drawTo(src, PHOTO_MAX_PX);
+      try {
+        full = await toBlob(canvas, "image/jpeg", PHOTO_QUALITY);
+        const small = drawTo(canvas, THUMB_PX);
+        try { thumb = await toBlob(small, "image/jpeg", 0.75); } finally { freeCanvas(small); }
+      } finally { freeCanvas(canvas); }
+    } finally { release(src); }
+    const uploaded = [];
+    try {
+      uploaded.push(await upload(full, "jpg", "image/jpeg"));
+      uploaded.push(await upload(thumb, "jpg", "image/jpeg"));
+      await insertRow("venue_photos", {
+        id: crypto.randomUUID(), client_id: wedding.client_id, path: uploaded[0], thumb_path: uploaded[1], source, sort,
+      });
+    } catch (err) {
+      if (!err.keepFiles) await removeFiles(uploaded);
+      throw err;
     }
   }
 
@@ -472,46 +666,35 @@
     $("photo-add-btn").disabled = true;
     const failed = [];
     let added = 0;
-    for (const [i, file] of files.slice(0, fit).entries()) {
-      say($("photo-msg"), `Adding photo ${i + 1} of ${fit}…`);
-      let path = null;
-      try {
-        if (fileKind(file) !== "image") throw new Error("not a picture");
-        let src;
-        try { src = await decode(file); } catch { throw new Error("this browser can't read it (save it as a JPG)"); }
-        const pic = await shrink(src, PHOTO_MAX_PX, "image/jpeg", 0.85);
-        path = await upload(pic.blob, "jpg", "image/jpeg");
-        const { error } = await sb.from("venue_photos").insert({
-          client_id: wedding.client_id, path, source: $("photo-source").value || null, sort: photos.length + added,
-        });
-        if (error) throw new Error(error.message);
-        added++;
-      } catch (err) {
-        if (path) await removeFiles([path]);
-        failed.push(`${file.name}: ${err.message}`);
+    try {
+      for (const [i, file] of files.slice(0, fit).entries()) {
+        say($("photo-msg"), `Adding photo ${i + 1} of ${fit}…`);
+        try { await addPhoto(file, $("photo-source").value || null, photos.length + added); added++; }
+        catch (err) { failed.push(`${file.name}: ${err.message}`); }
       }
+      $("add-photos").reset(); $("photo-source").value = defaultSource(wedding.role);
+      await refresh();
+      say($("photo-msg"), photoBatchMessage(added, files.length - fit, failed), failed.length > 0);
+    } finally {
+      $("photo-add-btn").disabled = photos.length >= PHOTO_CAP;
     }
-    $("add-photos").reset();
-    const skipped = files.length - fit;
-    const parts = [`Added ${added} photo${added === 1 ? "" : "s"}.`];
-    if (skipped > 0) parts.push(`${skipped} not added: the limit is ${PHOTO_CAP}.`);
-    if (failed.length) parts.push("Didn't work: " + failed.join("; "));
-    await refresh();
-    say($("photo-msg"), parts.join(" "), failed.length > 0);
   });
 
-  // Full-screen viewer, with caption editing for editors.
+  // Full-screen viewer, with caption editing for editors. The full-size
+  // picture is signed when it's opened.
   let current = 0;
-  function showPhoto() {
+  async function showPhoto() {
     const p = photos[current];
     if (!p) return $("viewer").close();
-    $("v-img").src = urls[p.path] || "";
-    $("v-img").alt = p.caption || "Venue photo";
     $("v-count").textContent = `${current + 1} of ${photos.length}`;
     $("v-caption").textContent = [p.caption, sourceLabel(p.source)].filter(Boolean).join(" · ");
+    $("v-img").alt = p.caption || "Venue photo";
     $("v-edit").hidden = !canEdit;
     $("v-caption-in").value = p.caption || "";
     $("v-source").value = p.source || "";
+    $("v-img").src = urlOf(p.thumb_path) || "";
+    try { await sign([p.path]); } catch (e) { console.log("Signed URL error:", e); }
+    if (photos[current] === p) $("v-img").src = urlOf(p.path) || urlOf(p.thumb_path) || "";
   }
   function openViewer(i) { current = i; showPhoto(); if (!$("viewer").open) $("viewer").showModal(); }
   $("v-prev").addEventListener("click", () => { current = (current - 1 + photos.length) % photos.length; showPhoto(); });
@@ -524,16 +707,16 @@
   $("v-save").addEventListener("click", async () => {
     const p = photos[current];
     const patch = { caption: $("v-caption-in").value.trim() || null, source: $("v-source").value || null };
-    const { error } = await sb.from("venue_photos").update(patch).eq("id", p.id);
-    if (error) return alert("Didn't save: " + error.message);
+    const err = changeError(await db(sb.from("venue_photos").update(patch).eq("id", p.id).select("id")), "The caption");
+    if (err) return alert(err);
     Object.assign(p, patch); showPhoto(); renderPhotos();
   });
   $("v-delete").addEventListener("click", async () => {
     const p = photos[current];
     if (!confirm("Delete this photo? This can't be undone.")) return;
-    const { error } = await sb.from("venue_photos").delete().eq("id", p.id);
-    if (error) return alert("Didn't delete: " + error.message);
-    const fileErr = await removeFiles([p.path]);
+    const err = changeError(await db(sb.from("venue_photos").delete().eq("id", p.id).select("id")), "The delete");
+    if (err) return alert(err);
+    const fileErr = await removeFiles([p.path, p.thumb_path]);
     if (fileErr) alert(`The photo is gone from the page, but its file wasn't removed (${fileErr.message}). Tell Chris.`);
     photos.splice(current, 1);
     if (!photos.length) $("viewer").close(); else { current = Math.min(current, photos.length - 1); showPhoto(); }

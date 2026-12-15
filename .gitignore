@@ -35,3 +35,6 @@ supabase/.temp/
 # Plan/ledger working files (hold production details; repo is public)
 .superpowers/
 .gstack/
+
+# Local Claude preview config (machine-specific paths)
+.claude/launch.json

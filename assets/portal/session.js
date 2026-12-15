@@ -48,7 +48,7 @@ export function previewWedding(row) {
   return {
     client_id: row.id, client_key: row.client_key, name: row.name, wedding_date: row.wedding_date,
     venue: row.venue, locked: !!row.locked, stage: row.stage, chosen_estimate_id: row.chosen_estimate_id,
-    chosen_at: row.chosen_at, chosen_by: row.chosen_by,
+    chosen_at: row.chosen_at, chosen_by: row.chosen_by, role: "couple",
   };
 }
 
@@ -61,11 +61,13 @@ export function previewDecision(adminRes) {
 
 // The preview banner. It names the cases where the couple can't actually see
 // this portal, so a preview is never mistaken for what they have.
-export function previewLabel(row) {
+// `editable` is for the one page where Chris edits from the preview (Setup).
+export function previewLabel(row, editable = false) {
   const state = row.deleted_at ? "archived"
     : !row.portal_on ? "portal switched off"
     : row.stage === "closed" ? "closed" : "";
-  return `Preview of ${row.name}'s portal (read-only${state ? " · " + state : ""})`;
+  const mode = editable ? "your changes here are saved" : "read-only";
+  return `Preview of ${row.name}'s portal (${mode}${state ? " · " + state : ""})`;
 }
 
 // Where to go after sign-in. Resolving against our own origin catches the
@@ -138,7 +140,7 @@ function renderChooser(weddings) {
   main.append(h, ul);
 }
 
-export async function requireWedding() {
+export async function requireWedding({ previewEditable = false } = {}) {
   const linkError = linkErrorFromHash(location.hash);
   if (linkError) { location.replace(`/?link=${linkError}`); return never(); }
 
@@ -167,7 +169,7 @@ export async function requireWedding() {
   }
   const requested = new URL(location.href).searchParams.get("w");
   if (wantsPreview(weddings || [], requested)) {
-    const preview = await loadPreview(sb, requested);
+    const preview = await loadPreview(sb, requested, previewEditable);
     if (preview) return { sb, session, wedding: preview, weddings: [preview], preview: true };
   }
   const pick = pickWedding(weddings || [], requested);
@@ -184,7 +186,7 @@ export async function requireWedding() {
 // controls; the database also refuses choose_estimate and the todo_* functions
 // to non-members, but the admin can still write estimates, payments and the
 // music page directly, so any new write control must check `preview` too.
-async function loadPreview(sb, id) {
+async function loadPreview(sb, id, editable = false) {
   const admin = await sb.rpc("is_admin");
   const decision = previewDecision(admin);
   if (decision === "error") {
@@ -205,7 +207,7 @@ async function loadPreview(sb, id) {
     renderMessage("Wedding not found", "There's no wedding at this address. Go back to the admin page and open it from there.", { admin: true });
     return never();
   }
-  showPreviewBanner(previewLabel(data));
+  showPreviewBanner(previewLabel(data, editable));
   return previewWedding(data);
 }
 

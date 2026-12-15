@@ -8,8 +8,8 @@ A **Setup** section in the client portal, for Chris and the wedding planner, tha
 
 - **Floorplans.** A wedding can have several, each named ("Ceremony lawn", "Reception hall"). A floorplan is a PDF, PNG or JPG. A PDF is turned into a picture in the browser at upload (pdf.js, vendored), with a page picker for multi-page PDFs; the original PDF is kept and downloadable.
 - **Markers** on a floorplan: DJ table, speaker, sub, uplight, mic, power, other. Each has an optional short label. Drag to move, tap to rename or delete. Positions are stored as fractions (0–1) of the picture, so they hold at any screen size. Under the plan: a count ("2 Speakers · 1 DJ table").
-- **Venue photos**, further down the page: a grid, full-screen viewer, optional caption, and a source tag (walkthrough, planner, venue website). Photos are shrunk in the browser to at most 2,400 px on the long side (JPEG) before upload. At most 60 photos per wedding.
-- Each floorplan and the photo section show who changed it last and when ("Updated by Danielle · Mar 4").
+- **Venue photos**, further down the page: a grid, full-screen viewer, optional caption, and a source tag (walkthrough, planner, venue website). Photos are shrunk in the browser to at most 2,000 px on the long side (JPEG), plus a 480 px thumbnail for the grid. At most 60 photos and 10 floorplans per wedding.
+- Each floorplan shows who changed it last and when ("Updated by Danielle · Mar 4"); the photo section shows who added the latest photo.
 
 ## Who sees and does what
 
@@ -28,20 +28,20 @@ A **Setup** section in the client portal, for Chris and the wedding planner, tha
 
 - `setup_plans` (client_id, name, image_path, pdf_path, img_w, img_h, sort, updated_at, updated_by)
 - `setup_markers` (plan_id, client_id, kind, label, x, y), with a composite key to the plan so a marker can't point at another wedding's plan
-- `venue_photos` (client_id, path, caption, source, sort, created_at, added_by)
+- `venue_photos` (client_id, path, thumb_path, caption, source, sort, created_at, added_by)
 - Writes go straight to the tables under RLS: `is_admin() or is_planner_of_client(client_id)`. Reads: `can_view_setup(client_id)`.
-- Triggers stamp `updated_at` / `updated_by` (the member's display name, or "Chris" for the admin) and enforce the 60-photo cap.
-- Storage bucket `setup-files`, private, `<client id>/<uuid>.<ext>`, 15 MB per file, PDF/JPEG/PNG/WebP. Read by `can_view_setup`, written by admin or that wedding's planner. Opened through 10-minute signed links. Deleting a row deletes its file from the page.
+- Triggers stamp `updated_at` / `updated_by` (the member's display name, or "Chris" for the admin), keep a row in its wedding and keep its stamps on later edits, and enforce the 60-photo and 10-floorplan caps.
+- `my_weddings()` gives a planner no `chosen_*` values: they never learn which package was picked.
+- Storage bucket `setup-files`, private, `<client id>/<uuid>.<ext>`, 15 MB per file, PDF/JPEG/PNG/WebP. Read by `can_view_setup`, written by admin or that wedding's planner. Uploads stop once the wedding's folder holds 100 MB or the bucket 400 MB (`setup_upload_room()`, admin exempt), so it and `client-audio` (475 MB) stay inside the free plan's 1 GB. `storage-watch` reports it daily (`setup_files_usage()`). Opened through 10-minute signed links, re-signed after 8 minutes. Deleting a row deletes its files from the page.
 
 ## Not in this round (TODOS.md)
 
 - Emailing Chris when a planner changes the plan.
 - Planners seeing the music program.
 - Pinning a photo to a marker.
-- `storage-watch` counting `setup-files` alongside `client-audio`.
 - Deleting a wedding does not yet remove its `setup-files` (same as `client-docs` today).
 
 ## Known limits
 
 - HEIC photos: Safari can read and shrink them; other browsers may not, and the page then asks for a JPG rather than uploading the original.
-- Storage size can't be hard-capped by policy (see ERRORS.md, 2026-12-14). The per-file limit, the photo cap and planner/admin-only uploads bound it.
+- The storage room check counts finished uploads only (as for audio, ERRORS.md 2026-12-14), so a burst of parallel uploads can get a little past 100 MB.

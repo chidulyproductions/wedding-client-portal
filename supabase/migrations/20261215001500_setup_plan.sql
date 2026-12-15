@@ -87,8 +87,12 @@ create function public.my_weddings()
 returns table (client_id uuid, client_key text, name text, wedding_date date, venue text, locked boolean,
                stage text, chosen_estimate_id uuid, chosen_at timestamptz, chosen_by text, role text)
 language sql stable security definer set search_path = public as $$
-  select c.id, c.client_key, c.name, c.wedding_date, c.venue, coalesce(c.locked, false),
-         c.stage, c.chosen_estimate_id, c.chosen_at, c.chosen_by, m.role
+  -- A planner never sees which package was picked, or by whom.
+  select c.id, c.client_key, c.name, c.wedding_date, c.venue, coalesce(c.locked, false), c.stage,
+         case when m.role = 'couple' then c.chosen_estimate_id end,
+         case when m.role = 'couple' then c.chosen_at end,
+         case when m.role = 'couple' then c.chosen_by end,
+         m.role
   from public.clients c
   join public.client_members m on m.client_id = c.id
   where m.email = public.jwt_email()
@@ -147,6 +151,7 @@ create table public.venue_photos (
   id         uuid primary key default gen_random_uuid(),
   client_id  uuid not null references public.clients(id) on delete cascade,
   path       text not null check (path like client_id::text || '/%'),
+  thumb_path text check (thumb_path is null or thumb_path like client_id::text || '/%'),
   caption    text check (caption is null or length(caption) <= 200),
   source     text check (source is null or source in ('walkthrough', 'planner', 'venue')),
   sort       int not null default 0,
@@ -155,7 +160,8 @@ create table public.venue_photos (
 );
 create index venue_photos_client_idx on public.venue_photos (client_id, sort, created_at);
 
--- Who is acting, for "Updated by". Set by triggers, so nobody can claim to be someone else.
+-- Who is acting, for "Updated by". Set by triggers, so nobody can claim to be
+-- someone else, and a row can't be moved to another wedding.
 create or replace function public.setup_actor_name(p_client_id uuid)
 returns text language sql stable security definer set search_path = public as $$
   select case when public.is_admin() then 'Chris' else
@@ -168,6 +174,16 @@ revoke all on function public.setup_actor_name(uuid) from public, anon, authenti
 create or replace function public.setup_plans_stamp()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
+  if tg_op = 'INSERT' then
+    -- At most 10 floorplans a wedding (each can be a 15 MB PDF plus its picture).
+    perform pg_advisory_xact_lock(hashtext('setup_plans:' || new.client_id::text));
+    if (select count(*) from public.setup_plans where client_id = new.client_id) >= 10 then
+      raise exception 'This wedding already has 10 floorplans. Delete one to add another.';
+    end if;
+  else
+    new.client_id := old.client_id;
+    new.created_at := old.created_at;
+  end if;
   new.updated_at := clock_timestamp();
   new.updated_by := public.setup_actor_name(new.client_id);
   return new;
@@ -189,19 +205,27 @@ create trigger setup_markers_touch_plan after insert or update or delete on publ
   for each row execute function public.setup_markers_touch_plan();
 
 -- At most 60 photos a wedding. The lock makes parallel uploads queue for the
--- count (this is a plain table insert, unlike Storage's own rows).
-create or replace function public.venue_photos_before_insert()
+-- count (this is a plain table insert, unlike Storage's own rows). An edit
+-- (caption, source) keeps who added it, when, and which wedding it is in.
+create or replace function public.venue_photos_guard()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  perform pg_advisory_xact_lock(hashtext('venue_photos:' || new.client_id::text));
-  if (select count(*) from public.venue_photos where client_id = new.client_id) >= 60 then
-    raise exception 'This wedding already has 60 photos. Delete one to add another.';
+  if tg_op = 'INSERT' then
+    perform pg_advisory_xact_lock(hashtext('venue_photos:' || new.client_id::text));
+    if (select count(*) from public.venue_photos where client_id = new.client_id) >= 60 then
+      raise exception 'This wedding already has 60 photos. Delete one to add another.';
+    end if;
+    new.added_by := public.setup_actor_name(new.client_id);
+    new.created_at := now();
+  else
+    new.client_id := old.client_id;
+    new.added_by := old.added_by;
+    new.created_at := old.created_at;
   end if;
-  new.added_by := public.setup_actor_name(new.client_id);
   return new;
 end $$;
-create trigger venue_photos_before_insert before insert on public.venue_photos
-  for each row execute function public.venue_photos_before_insert();
+create trigger venue_photos_guard before insert or update on public.venue_photos
+  for each row execute function public.venue_photos_guard();
 
 alter table public.setup_plans   enable row level security;
 alter table public.setup_markers enable row level security;
@@ -238,12 +262,55 @@ returns uuid language sql immutable as $$
 $$;
 grant execute on function public.object_folder_id(text) to anon, authenticated;
 
+-- Room left for uploads. Setup files share the free plan's 1 GB of storage
+-- with client-audio (capped at 475 MB), so this bucket gets 400 MB, and one
+-- wedding 100 MB of it. Like audio_upload_room it counts finished uploads
+-- only, so a burst of parallel uploads can get a little past it. The admin
+-- is exempt. Returns only true/false.
+create or replace function public.setup_upload_room(p_client_id uuid)
+returns boolean language sql stable security definer set search_path = public, storage as $$
+  select public.is_admin() or (
+    (select coalesce(sum((metadata->>'size')::bigint), 0)
+       from storage.objects where bucket_id = 'setup-files') < 400 * 1048576::bigint
+    and
+    (select coalesce(sum((metadata->>'size')::bigint), 0)
+       from storage.objects
+      where bucket_id = 'setup-files' and name like p_client_id::text || '/%') < 100 * 1048576::bigint
+  )
+$$;
+revoke all on function public.setup_upload_room(uuid) from public;
+grant execute on function public.setup_upload_room(uuid) to authenticated;
+
+-- Totals for scripts/storage-watch.js: every file, and the ones no row points at.
+create or replace function public.setup_files_usage()
+returns table (object_count bigint, total_bytes bigint, unreferenced_count bigint, unreferenced_bytes bigint)
+language sql stable security definer set search_path = public, storage as $$
+  with refs as (
+    select image_path as name from public.setup_plans
+    union select pdf_path from public.setup_plans where pdf_path is not null
+    union select path from public.venue_photos
+    union select thumb_path from public.venue_photos where thumb_path is not null
+  ), o as (
+    select coalesce((so.metadata->>'size')::bigint, 0) as size, (r.name is not null) as referenced
+    from storage.objects so
+    left join refs r on r.name = so.name
+    where so.bucket_id = 'setup-files'
+  )
+  select count(*), coalesce(sum(size), 0)::bigint,
+         count(*) filter (where not referenced),
+         coalesce(sum(size) filter (where not referenced), 0)::bigint
+  from o
+$$;
+revoke all on function public.setup_files_usage() from public;
+grant execute on function public.setup_files_usage() to anon, authenticated, service_role;
+
 create policy "setup-files read" on storage.objects
   for select to authenticated
   using (bucket_id = 'setup-files' and public.can_view_setup(public.object_folder_id(objects.name)));
 create policy "setup-files insert" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'setup-files' and public.can_edit_setup(public.object_folder_id(objects.name)));
+  with check (bucket_id = 'setup-files' and public.can_edit_setup(public.object_folder_id(objects.name))
+              and public.setup_upload_room(public.object_folder_id(objects.name)));
 create policy "setup-files update" on storage.objects
   for update to authenticated
   using (bucket_id = 'setup-files' and public.can_edit_setup(public.object_folder_id(objects.name)))

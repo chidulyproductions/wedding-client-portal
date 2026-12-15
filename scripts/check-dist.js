@@ -37,6 +37,12 @@ for (const page of pages) {
   }
 })(path.join(dist, "assets"));
 
+// setup.html hands these to pdf.js by folder, which no regex above can see.
+for (const f of ["pdf.worker.min.js", "wasm/jbig2.wasm", "wasm/openjpeg.wasm", "wasm/qcms_bg.wasm",
+  "standard_fonts/FoxitSerif.pfb", "cmaps/LICENSE", "iccs/CGATS001Compat-v2-micro.icc"]) {
+  check("/assets/vendor/pdfjs-6.5.438/" + f, path.join(dist, "setup.html"));
+}
+
 if (missing.length) {
   console.error("dist/ is missing files that served pages reference:\n  " + missing.join("\n  "));
   process.exit(1);

@@ -4,12 +4,11 @@ section { margin: 0 0 40px; }
 section > h2 { font-size: 1.5rem; margin: 24px 0 8px; }
 h3 { font-family: 'Bodoni Moda', Georgia, serif; font-weight: 400; font-size: 1.2rem; margin: 0; }
 .meta { color: var(--gray); font-size: .9rem; margin: 0; }
-.edit-note { font-size: .85rem; color: var(--gray); margin: -16px 0 16px; }
 
 .plan { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 0 0 20px; }
 .plan-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
 .plan-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 10px; font-size: .9rem; }
-.plan-actions a { color: var(--gray); }
+.plan-actions .btn-quiet { font-size: .9rem; }
 .summary { margin-top: 8px; }
 
 .palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; }
@@ -22,15 +21,16 @@ h3 { font-family: 'Bodoni Moda', Georgia, serif; font-weight: 400; font-size: 1.
 .plan-figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .plan-figure.placing { cursor: crosshair; outline: 2px dashed var(--accent); outline-offset: -2px; }
 
-/* A marker sits centred on its point. touch-action: none so a drag moves the
-   marker instead of scrolling the page. */
-.marker { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center;
-  gap: 2px; background: none; border: 0; padding: 0; font: inherit; cursor: default; touch-action: none; z-index: 1; }
+/* A marker's dot sits centred on its point; the label hangs below it without
+   moving it. touch-action: none so a drag moves the marker instead of
+   scrolling the page. */
+.marker { position: absolute; transform: translate(-50%, -50%); display: block;
+  background: none; border: 0; padding: 0; font: inherit; cursor: default; touch-action: none; z-index: 1; }
 .plan-figure.editable .marker { cursor: grab; }
 .marker .dot { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 4px; border-radius: 999px;
   font-size: .68rem; font-weight: 600; letter-spacing: .02em; color: #fff; background: #555;
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
-.marker .tag { font-size: .72rem; line-height: 1.2; background: rgba(255,255,255,.92); color: var(--text);
+.marker .tag { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; font-size: .72rem; line-height: 1.2; background: rgba(255,255,255,.92); color: var(--text);
   padding: 1px 5px; border-radius: 4px; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .marker.selected .dot { outline: 3px solid var(--accent); outline-offset: 1px; }
 .kind-dj_table .dot, .chip.kind-dj_table.on { background: #1a1218; }
@@ -41,8 +41,9 @@ h3 { font-family: 'Bodoni Moda', Georgia, serif; font-weight: 400; font-size: 1.
 .kind-power .dot, .chip.kind-power.on { background: #b5651d; }
 .kind-other .dot, .chip.kind-other.on { background: #6f6a6c; }
 
-.marker-editor { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 10px;
-  padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.marker-editor { position: sticky; bottom: 8px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  margin: 10px 0 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff;
+  box-shadow: 0 4px 18px rgba(0,0,0,.18); }
 .marker-editor input { flex: 1 1 200px; width: auto; }
 .marker-editor .btn { padding: 8px 14px; }
 
@@ -55,6 +56,9 @@ h3 { font-family: 'Bodoni Moda', Georgia, serif; font-weight: 400; font-size: 1.
 .photo { position: relative; aspect-ratio: 4 / 3; padding: 0; border: 1px solid var(--border); border-radius: 8px;
   overflow: hidden; background: #e9e3dc; cursor: zoom-in; }
 .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.missing { margin: 0; padding: 16px; color: var(--gray); font-size: .85rem; text-align: center; }
+.plan-figure .missing { position: absolute; inset: 0; display: grid; place-items: center; }
+.photo .missing { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; }
 .photo .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: .75rem; text-align: left;
   color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.65)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

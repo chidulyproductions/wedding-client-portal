@@ -24,7 +24,7 @@
   import { estimatesCardLine, chosenEstimate } from "/assets/portal/estimates-logic.js";
   import { moneyCardLine } from "/assets/portal/money-logic.js";
   import { mountNav, sectionAllowed, weddingParam } from "/assets/portal/nav.js";
-  import { setupCardLine } from "/assets/portal/setup-logic.js";
+  import { setupAccess, setupCardLine } from "/assets/portal/setup-logic.js";
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings, preview } = await requireWedding();
@@ -52,7 +52,7 @@
   // Each card shows only when the person's menu has that section: a quoted
   // couple gets Estimates and Payments, a booked one everything, a planner
   // only Setup.
-  const can = (key) => sectionAllowed({ stage: wedding.stage, role: wedding.role || "couple" }, key);
+  const can = (key) => sectionAllowed({ stage: wedding.stage, role: wedding.role }, key);
   const none = { data: [], error: null, count: 0 };
   const [estRes, payRes, todosRes, selRes, planRes, photoRes] = await Promise.all([
     can("estimates") ? sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id) : none,
@@ -82,9 +82,10 @@
       picked === null ? "Your music program" : picked ? `${picked} moments picked` : "Start picking your songs"));
   }
   if (can("setup") && !planRes.error && !photoRes.error) {
-    const line = setupCardLine(planRes.count || 0, photoRes.count || 0);
-    // The planner always gets the card: adding the first floorplan starts there.
-    if (line || wedding.role === "planner") cards.append(card(`/setup${qs}`, "Setup", line || "Add the venue floorplans and photos"));
+    // Whoever can edit (the planner, Chris) always gets the card: the first floorplan starts there.
+    const canEdit = setupAccess({ role: wedding.role, stage: wedding.stage, admin: preview }).edit;
+    const line = setupCardLine(planRes.count || 0, photoRes.count || 0, canEdit);
+    if (line) cards.append(card(`/setup${qs}`, "Setup", line));
   }
   if (estRes.error || payRes.error || todosRes.error || selRes.error || planRes.error || photoRes.error) {
     const p = document.createElement("p"); p.className = "msg error";
