@@ -3,3 +3,8 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
+
+# Versioned scripts and styles (scripts/version-assets.js): a new deploy that
+# changes them uses a new folder, so they can be kept for a year.
+/v/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -52,10 +52,6 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 - **Pay on Wave stays live in the preview.** Not checked whether Wave marks an invoice "Viewed" when the owner opens the customer link. If it does, a preview click gives a false "client viewed it" signal. Check Wave's docs/behaviour; hide the link in preview if so. P3, S. Deferred: unverified.
 - ~~**pgTAP `170_admin_preview_readonly` has not been run.**~~ Ran and passed 2026-12-15 with the Setup Plan branch.
 
-## Asset caching (found by live QA of the Setup Plan, 2026-12-15)
-
-- **Returning visitors can get a broken page for up to 4 hours after a deploy.** The chiduly.com Cloudflare zone's Browser Cache TTL serves every `.js` file with `max-age=14400` (the same file on chiduly-clients.pages.dev is `max-age=0`), and the portal's module URLs are not versioned. After the Setup Plan deploy, Chrome kept an old `nav.js` next to the new `setup-logic.js`: a `does not provide an export named 'sectionAllowed'` error, and Home and Setup stuck on "Loading…" until a hard reload. A `_headers` rule can't fix it, because the zone setting overrides any shorter origin value. Fix: a Cloudflare Cache Rule on `clients.chiduly.com` setting Browser TTL to "Respect origin" (dashboard, one rule), or `?v=<build hash>` on every script and module URL in `scripts/build.sh`. P1, S. Not fixed in the Setup Plan PR: found after merge, and the Cache Rule is a dashboard change for Chris.
-
 ## Setup Plan Follow-ups (from the Setup Plan build, 2026-12-15)
 
 - **Email Chris when a planner changes a setup plan.** Today he only sees "Updated by …" on the page. Same once-per-change pattern as `notify-pick`. P2, M. Deferred: agreed out of the first round.
