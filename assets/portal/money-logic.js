@@ -19,8 +19,21 @@ export function formatUSD(n) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v);
 }
 
-export function shortDate(iso) {
-  return new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+// The year shows when it isn't this year, so a deposit paid last year doesn't
+// read as later than a balance paid this year.
+export function shortDate(iso, today = new Date()) {
+  const d = new Date(iso + "T12:00:00");
+  const opts = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== today.getFullYear()) opts.year = "numeric";
+  return d.toLocaleDateString("en-US", opts);
+}
+
+// A package pulled from a Wave invoice is labelled "Your package" already.
+export function packageLine(chosen) {
+  if (!chosen) return "You haven't chosen a package yet.";
+  const label = String(chosen.label ?? "").trim();
+  const total = formatUSD(chosen.total);
+  return !label || /^your package$/i.test(label) ? `Your package: ${total}` : `Your package: ${label}, ${total}`;
 }
 
 // Balance = package total minus every deposit line, paid or not, unless Chris
@@ -67,12 +80,12 @@ export function nextDue(lines, chosenTotal) {
   return { label: l.label, amount: lineAmount(l, lines, chosenTotal), due_date: l.due_date };
 }
 
-export function moneyCardLine(lines, chosenTotal) {
+export function moneyCardLine(lines, chosenTotal, today = new Date()) {
   if (!lines.length) return null;
   const next = nextDue(lines, chosenTotal);
   if (next) {
     const amount = formatUSD(next.amount);
-    return `${next.label}${amount ? " " + amount : ""} due ${shortDate(next.due_date)}`;
+    return `${next.label}${amount ? " " + amount : ""} due ${shortDate(next.due_date, today)}`;
   }
   if (lines.every((l) => l.paid_on)) {
     // Only a paid balance settles everything; otherwise name what was paid.
