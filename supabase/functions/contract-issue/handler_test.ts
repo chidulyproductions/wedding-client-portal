@@ -97,3 +97,55 @@ Deno.test("attach: not a PDF is refused", async () => {
   fd.set("file", new File(["hello"], "x.pdf", { type: "application/pdf" }));
   assertEquals((await handle(new Request("https://x", { method: "POST", headers: { Authorization: "Bearer admin" }, body: fd }), deps)).status, 400);
 });
+
+const signedContract = {
+  id: "00000000-0000-0000-0000-0000000000f1", client_id: CLIENT, source: "issued" as const, template_version: "wedding-2026-v1",
+  terms_version: 3, body: "# T\n\nBody", body_sha256: "ab".repeat(32), status: "signed" as const, issued_at: "2026-12-15T20:00:00Z",
+  signed_at: "2026-12-16T20:00:00Z", unsigned_pdf_path: null, signed_pdf_path: null,
+};
+const sig = (method: "portal" | "upload") => ({
+  id: "s1", contract_id: signedContract.id, member_id: "m1", email: "ana@test.invalid", typed_name: "Ana Example", signature_path: null,
+  uploaded_pdf_path: method === "upload" ? "x.pdf" : null, method, signed_at: "2026-12-16T20:00:00Z", ip: null, user_agent: null, text_sha256: null,
+});
+
+Deno.test("no token: 401", async () => {
+  const { deps } = fake();
+  const req = new Request("https://x", { method: "POST", body: JSON.stringify({ action: "issue" }) });
+  assertEquals((await handle(req, deps)).status, 401);
+});
+Deno.test("rebuild: bad id, missing, uploaded, upload-signed", async () => {
+  assertEquals((await handle(post({ action: "rebuild", contractId: "x" }), fake().deps)).status, 400);
+  assertEquals((await handle(post({ action: "rebuild", contractId: signedContract.id }), fake().deps)).status, 404);
+  const uploaded = fake({ contractById: async () => ({ ...signedContract, source: "uploaded" }) });
+  assertEquals((await handle(post({ action: "rebuild", contractId: signedContract.id }), uploaded.deps)).status, 404);
+  const byUpload = fake({ contractById: async () => signedContract, signatures: async () => [sig("upload")] });
+  assertEquals((await handle(post({ action: "rebuild", contractId: signedContract.id }), byUpload.deps)).status, 400);
+});
+Deno.test("rebuild: builds and stores a new signed PDF", async () => {
+  let saved = "";
+  const { deps, calls } = fake({ contractById: async () => signedContract, signatures: async () => [sig("portal")],
+    setSignedPdf: async (_id: string, path: string) => { saved = path; } });
+  const res = await handle(post({ action: "rebuild", contractId: signedContract.id }), deps);
+  assertEquals(res.status, 200);
+  assertEquals(saved, `${CLIENT}/contracts/u1.pdf`);
+  assertEquals(calls.uploads, [saved]);
+});
+Deno.test("issue or attach: a database failure is a 500", async () => {
+  const failing = { rpc: async () => ({ ok: false, status: 500, data: null, error: "db down" }) };
+  assertEquals((await handle(post({ action: "issue", clientId: CLIENT, fields }), fake(failing).deps)).status, 500);
+  const fd = new FormData();
+  fd.set("action", "attach"); fd.set("clientId", CLIENT);
+  fd.set("file", new File([new TextEncoder().encode("%PDF-1.4 test")], "signed.pdf", { type: "application/pdf" }));
+  assertEquals((await handle(new Request("https://x", { method: "POST", headers: { Authorization: "Bearer admin" }, body: fd }), fake(failing).deps)).status, 500);
+});
+Deno.test("attach: bad id or oversized file is refused before storing", async () => {
+  for (const [id, size] of [["nope", 10], [CLIENT, 10 * 1024 * 1024 + 1]] as [string, number][]) {
+    const { deps, calls } = fake();
+    const bytes = new Uint8Array(size); bytes.set(new TextEncoder().encode("%PDF-"));
+    const fd = new FormData();
+    fd.set("action", "attach"); fd.set("clientId", id);
+    fd.set("file", new File([bytes], "signed.pdf", { type: "application/pdf" }));
+    assertEquals((await handle(new Request("https://x", { method: "POST", headers: { Authorization: "Bearer admin" }, body: fd }), deps)).status, 400);
+    assertEquals(calls.uploads.length, 0);
+  }
+});

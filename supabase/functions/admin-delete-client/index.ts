@@ -176,6 +176,18 @@ Deno.serve(async (req) => {
       })
     }
 
+    // A contract (signed or not) is a legal record: the database refuses to
+    // delete its wedding, so refuse here before anything else is removed.
+    const { count: contractCount, error: contractErr } = await adminClient
+      .from("contracts")
+      .select("id", { count: "exact", head: true })
+      .eq("client_id", client.id)
+    if (contractErr || (contractCount ?? 0) > 0) {
+      return new Response(JSON.stringify({
+        error: contractErr ? `Contract check failed: ${contractErr.message}` : "This wedding has a contract, so it can't be purged. Keep it archived.",
+      }), { status: contractErr ? 500 : 409, headers: { ...corsHeaders, "Content-Type": "application/json" } })
+    }
+
     const { data: existingRows, error: rowsErr } = await adminClient
       .from("wedding_selections")
       .select("section_id, spotify_url, song_title, artist, notes")

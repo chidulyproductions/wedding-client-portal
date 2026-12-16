@@ -57,4 +57,6 @@ Deno.test("addonStatusLine", () => {
   assertEquals(addonStatusLine({ updated_at: "2026-12-02T18:00:00Z", updated_by: "Ana", handled_at: "2026-12-03T18:00:00Z" }, today),
     "Last updated Dec 2 by Ana · Chris has seen this");
   assertEquals(addonStatusLine({ updated_at: "2026-12-04T18:00:00Z", updated_by: null, handled_at: "2026-12-03T18:00:00Z" }, today), "Last updated Dec 4");
+  // Regression: an evening note in Portland is already tomorrow in UTC.
+  assertEquals(addonStatusLine({ updated_at: "2026-12-03T02:30:00Z", updated_by: null, handled_at: null }, today), "Last updated Dec 2");
 });

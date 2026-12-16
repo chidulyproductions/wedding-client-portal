@@ -116,3 +116,46 @@ Deno.test("a refused signature removes the file it uploaded", async () => {
     file: new File([new TextEncoder().encode("%PDF-1.4 x")], "s.pdf", { type: "application/pdf" }) }), up.deps);
   assertEquals(up.calls.removed.length, 1);
 });
+
+const pdfFile = (bytes = new TextEncoder().encode("%PDF-1.4 x")) => new File([bytes], "s.pdf", { type: "application/pdf" });
+
+Deno.test("record refusals map to the right answer, and nothing is emailed", async () => {
+  const cases: [string, number, number][] = [["closed", 400, 409], ["duplicate key value violates unique constraint", 409, 409], ["boom", 500, 500]];
+  for (const [error, status, want] of cases) {
+    const { deps, calls } = fake({ rpc: async () => ({ ok: false, status, data: null, error }) });
+    assertEquals((await handle(form(draw()), deps)).status, want, error);
+    assertEquals(calls.emails, 0, error);
+  }
+});
+Deno.test("guards refuse before anything is stored", async () => {
+  const big = new Uint8Array(10 * 1024 * 1024 + 1); big.set(new TextEncoder().encode("%PDF-"));
+  const bigPng = new Uint8Array(300 * 1024 + 1); bigPng.set(PNG);
+  const cases: [Record<string, string | File>, number][] = [
+    [{ mode: "upload", contractId: CID, sha256: SHA, file: pdfFile(new TextEncoder().encode("hello")) }, 400],
+    [{ mode: "upload", contractId: CID, sha256: SHA, file: pdfFile(big) }, 400],
+    [draw({ signature: new File([bigPng], "s.png", { type: "image/png" }) }), 400],
+    [draw({ mode: "fax" }), 400],
+    [draw({ contractId: "nope" }), 400],
+    [draw({ sha256: "short" }), 400],
+  ];
+  for (const [fields, want] of cases) {
+    const { deps, calls } = fake();
+    assertEquals((await handle(form(fields), deps)).status, want);
+    assertEquals(calls.uploads.length + calls.rpc.length, 0);
+  }
+  const { deps } = fake();
+  assertEquals((await handle(new Request("https://x", { method: "GET", headers: { Authorization: "Bearer tok" } }), deps)).status, 405);
+});
+Deno.test("a contract settled by upload can't be signed on the page", async () => {
+  const { deps, calls } = fake({ signable: { ...row, has_upload: true, any_signed: true, status: "signed" } });
+  assertEquals((await handle(form(draw()), deps)).status, 409);
+  assertEquals(calls.uploads.length, 0);
+});
+Deno.test("a recorded signature stands even if the PDF or the email fails", async () => {
+  const { deps } = fake();
+  deps.store.setSignedPdf = async () => { throw new Error("storage down"); };
+  deps.sendChris = async () => { throw new Error("resend down"); };
+  const res = await handle(form(draw()), deps);
+  assertEquals(res.status, 200);
+  assertEquals(await res.json(), { signed: true, pdf: false });
+});

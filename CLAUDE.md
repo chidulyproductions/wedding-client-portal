@@ -70,7 +70,7 @@ pgTAP tests in `supabase/tests/database/`); `supabase/migrations-applied/` is th
 - `estimates`, `payments` — a wedding's packages (label, total, deposit, PDF path, line `items` and `discounts` from Wave) and payment lines (deposit, balance or extra; a balance with no amount is worked out from the chosen total, extras and paid lines). Admin writes; members read their own. The couple picks through `choose_estimate()`, only while quoted.
 - `addon_requests` — one add-on note per wedding (body up to 1,000 characters, updated at/by, notified at, handled at). Couples write only through `save_addon_request()` (couple members of a switched-on, not closed, not locked wedding); an edit clears Mark handled. Admin all; members read their own.
 - `contract_terms` — Chris's standard contract terms, versioned (a save adds a row; the newest is current). Admin only. Issue is refused until every term and his Artist signature are saved.
-- `contracts`, `contract_signatures` — admin-only tables. One non-superseded contract per wedding (partial unique index); one signature per member per contract. Couples read through `my_contract()`, which never returns IP or user agent. All writes go through the service-role-only `admin_issue_contract`, `admin_attach_signed_contract` and `record_contract_signature`. An uploaded signed copy settles the contract; a portal signature after it is refused.
+- `contracts`, `contract_signatures` — admin-only tables. `contracts.client_id` is ON DELETE RESTRICT, so a wedding with a contract can't be hard-deleted (`admin-delete-client` refuses to purge it; keep it archived). One non-superseded contract per wedding (partial unique index); one signature per member per contract. Couples read through `my_contract()`, which never returns IP or user agent. All writes go through the service-role-only `admin_issue_contract`, `admin_attach_signed_contract` and `record_contract_signature`. An uploaded signed copy settles the contract; a portal signature after it is refused.
 - `spotify_tokens`, `spotify_playlists` — service role / admin only.
 
 ### Supabase Storage
@@ -125,7 +125,7 @@ bash scripts/test.sh   # everything: SRI pin guard, build + dist check, pgTAP, d
 ```
 
 `scripts/test.sh` needs `colima start` then `supabase start` for the pgTAP step. The Colima VM is deleted when not in use (last 2026-12-13) to free disk, so the first start re-downloads the Supabase images (~12 GB). Start with `supabase start -x vector`; free the space with `colima delete -f --data` (see `ERRORS.md`). The pieces alone:
-`node --test tests/*.test.js`, `deno test --allow-read --allow-net tests/portal/ supabase/functions/` (`--allow-net` fetches pdf-lib the first time),
+`node --test tests/*.test.js`, `deno test --allow-read tests/portal/ supabase/functions/`,
 `supabase test db`.
 
 The HTML pages themselves have no automated tests; their pure logic is in `portal-helpers.js` and `assets/portal/`, covered above. When a function test passes but production is

@@ -48,9 +48,13 @@ export function bookingCardLine({ stage, estimates, chosenId, payments, contract
   return null;
 }
 
+const pacificDay = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
 export function addonStatusLine(row, today = new Date()) {
   if (!row || !row.updated_at) return "";
-  const day = shortDate(row.updated_at.slice(0, 10), today);
+  // The day in Portland, not UTC: a note saved at 6:30pm Pacific is already
+  // the next day in UTC.
+  const day = shortDate(pacificDay(row.updated_at), today);
   const who = row.updated_by ? ` by ${row.updated_by}` : "";
   const seen = row.handled_at && row.handled_at >= row.updated_at ? " · Chris has seen this" : "";
   return `Last updated ${day}${who}${seen}`;
