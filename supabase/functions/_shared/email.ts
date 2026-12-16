@@ -9,7 +9,7 @@ export async function sendResend(apiKey: string, to: string[], subject: string, 
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({ from: "Chi Duly Portal <notifications@send.chiduly.com>", to, subject, html }),
+    body: JSON.stringify({ from: "Chi Duly Portal <notifications@chiduly.com>", to, subject, html }),
   });
   if (!res.ok) console.error("Resend failed", res.status, await res.text());
   return res.ok;

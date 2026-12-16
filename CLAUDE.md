@@ -134,7 +134,7 @@ wrong, compare the fixture with a real row from Supabase (see `ERRORS.md`).
 ## Environment
 
 - Supabase project ref: `lfnlftxqdelcrmbceiob`
-- Resend domain: `chiduly.com` (email from `notifications@send.chiduly.com`) — used by `send-reply-email`. Sign-in links use Supabase custom SMTP instead (chris@chiduly.com).
+- Resend domain: `chiduly.com` (email from `notifications@chiduly.com`; `send.chiduly.com` holds only its bounce MX and SPF records, and sending from it is refused with 403) — used by `send-reply-email`, `notify-pick`, `notify-addon` and `contract-sign`. Sign-in links use Supabase custom SMTP instead (chris@chiduly.com).
 - RLS is **on** for `wedding_selections`, but switched-off weddings stay open to the public anon key (see Portal on/off).
 - Auth: admin and couples both sign in by magic link on `/`. The admin page invites members through `/api/send-link`; it never emails a couple unless Chris presses the button.
 

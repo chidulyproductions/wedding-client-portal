@@ -21,7 +21,7 @@ Deno.serve((req) => handle(req, {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${RESEND_API_KEY}` },
-      body: JSON.stringify({ from: "Chi Duly Portal <notifications@send.chiduly.com>", to, subject, html }),
+      body: JSON.stringify({ from: "Chi Duly Portal <notifications@chiduly.com>", to, subject, html }),
     });
     if (!res.ok) console.error("notify-pick: Resend failed", res.status, await res.text());
     return res.ok;
