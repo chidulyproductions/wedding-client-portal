@@ -9,6 +9,8 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
   const say = (text, isError = false) => status.replaceChildren(note(text, isError));
   const btn = (text, onClick) => el("button", { className: "action-btn", textContent: text, on: { click: onClick } });
   const addonBox = el("div"), termsBox = el("div"), contractBox = el("div");
+  // replaceChildren() prints a null argument as the text "null"; el() skips them, so do the same here.
+  const fill = (box, ...kids) => box.replaceChildren(...kids.filter((k) => k != null));
 
   async function openPdf(path) {
     const win = window.open("", "_blank");
@@ -40,7 +42,7 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
   function drawAddon(row) {
     if (!row || !row.body) return addonBox.replaceChildren(el("p", { textContent: "No add-on requests." }));
     const handled = row.handled_at && row.handled_at >= row.updated_at;
-    addonBox.replaceChildren(
+    fill(addonBox,
       el("p", { textContent: row.body, style: "white-space:pre-wrap" }),
       el("p", { textContent: `${row.updated_by || "Couple"} · ${new Date(row.updated_at).toLocaleString()}${handled ? " · handled" : ""}` }),
       handled ? null : btn("Mark handled", async () => {
@@ -59,7 +61,7 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
     const inputs = {};
     const rows = TERM_FIELDS.map((f) => {
       inputs[f.key] = el("input", { type: f.kind === "text" ? "text" : "number", step: "any", value: terms?.[f.key] ?? "" });
-      return el("label", { textContent: f.label + " " }, inputs[f.key]);
+      return el("label", { textContent: f.label, style: "display:block;margin:8px 0" }, el("br"), inputs[f.key]);
     });
     const canvas = el("canvas", { style: "width:320px;height:100px;border:1px dashed #999;background:#fff" });
     const save = btn("Save terms (new version)", async () => {
@@ -102,7 +104,7 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
     const inputs = {};
     const form = FIELDS.filter((f) => f.key !== "contract_date").map((f) => {
       inputs[f.key] = el("input", { type: "text", value: base[f.key] ?? "", style: "width:340px" });
-      return el("label", { textContent: f.label + (f.optional ? " (optional) " : " ") }, inputs[f.key]);
+      return el("label", { textContent: f.label + (f.optional ? " (optional)" : ""), style: "display:block;margin:8px 0" }, el("br"), inputs[f.key]);
     });
     const values = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]));
     const preview = el("pre", { style: "white-space:pre-wrap;max-height:360px;overflow:auto;border:1px solid #ddd;padding:8px", hidden: true });
@@ -145,7 +147,7 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
       el("li", {}, el("span", { textContent: `Superseded · issued ${new Date(c.issued_at).toLocaleDateString()} ` }),
         c.signed_pdf_path ? btn("Signed PDF", () => openPdf(c.signed_pdf_path)) : null));
 
-    contractBox.replaceChildren(
+    fill(contractBox,
       el("p", { textContent: stateLine }),
       sigs.length ? el("ul", {}, ...sigs) : null,
       current?.unsigned_pdf_path ? btn("Unsigned PDF", () => openPdf(current.unsigned_pdf_path)) : null,
