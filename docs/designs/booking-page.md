@@ -48,6 +48,26 @@ paid?**
 "Deposit paid" means: the wedding's deposit line has a paid date, or there is no deposit line and
 any deposit or balance line is paid (one 2027 wedding has only a paid balance line).
 
+### Suggest an add-on (both layouts)
+
+Right under the big card (estimate or invoice), a box titled **"Want to add something?"** with the
+hint "Uplights, a second ceremony speaker, more hours… tell Chris what you'd like added and he'll
+update your package." The couple types and presses **Send to Chris**.
+
+- One running note per wedding (up to 1,000 characters), not a message thread. Either partner can
+  edit it; the box shows the current text with "Last updated May 2 by Alyssa".
+- Saving goes through the database function `save_addon_request(p_client_id, p_body)`: couple
+  members of a switched-on, not closed, not locked wedding only. Planners can't write it.
+- Chris is emailed when the text changes (Edge Function `notify-addon`, built like `notify-pick`:
+  it reads the note with the couple's own session and sends only when the note is newer than the
+  last email, so repeat presses send one email). A failed email never loses the note.
+- Chris sees the note in the wedding's admin panel, above the Contract box. He answers by changing
+  the estimate or invoice in Wave and pulling it again, and can press **Mark handled**, which shows
+  the couple "Chris has seen this" until they edit the note again. Nothing is ever emailed to the
+  couple.
+- Shown in both layouts, since couples often add things after booking. Hidden in Chris's read-only
+  preview, like the other writes.
+
 ### Home
 
 The Estimates and Payments cards become one **Booking** card, whose line is the next step:
@@ -176,6 +196,7 @@ UETA) generally treats this kind of e-signature as valid; an Oregon attorney is 
 
 | Table | Holds | Couple | Chris |
 |---|---|---|---|
+| `addon_requests` | client (one row per wedding), body (≤ 1,000 chars), updated at, updated by (display name), notified at, handled at | read own wedding's; write only through `save_addon_request()` | all |
 | `contract_terms` | version, each standard term, Artist signature path, updated at | none | all |
 | `contracts` | client, template version, terms version, fields (jsonb), body, body_sha256, status (`issued` / `signed` / `superseded`), issued at, unsigned PDF path, signed PDF path | read own wedding's, not `superseded` | all |
 | `contract_signatures` | contract, member, email, typed name, signature path, method (`portal` / `upload` / `admin_upload`), uploaded PDF path, signed at, IP, user agent, text SHA-256 | through `my_contract()` only: names, dates and methods, never IP or user agent | all |
@@ -197,6 +218,7 @@ UETA) generally treats this kind of e-signature as valid; an Oregon attorney is 
   page, admin and the Edge Functions).
 - `assets/admin/contract-admin.js`: the Contract box and the standard-terms form, mounted in the
   Portal panel like `money-admin.js`.
+- Edge Function `notify-addon`; `assets/admin/addon-admin.js` (the note and Mark handled).
 - Edge Functions `contract-issue`, `contract-sign` (each `index.ts` + a pure, tested `handler.ts`,
   as `wave-sync` is split).
 - `nav.js`: one `booking` section (couple: quoted and booked) replacing `estimates` and `money`.
@@ -215,7 +237,7 @@ UETA) generally treats this kind of e-signature as valid; an Oregon attorney is 
 
 ## Testing
 
-- **pgTAP:** read rules on the three new tables (own wedding, another wedding, anon, planner, closed,
+- **pgTAP:** `save_addon_request` (couple member, other wedding, planner, anon, locked, closed, too long, empty clears it); read rules on the four new tables (own wedding, another wedding, anon, planner, closed,
   locked, switched off); `my_contract()` never returns IP or user agent; uniqueness rules; grants.
 - **Deno:** `renderContract` (every blank filled; a missing standard term refused);
   `booking-logic` (each phase and Home line, including the paid-balance-only case);
@@ -224,7 +246,7 @@ UETA) generally treats this kind of e-signature as valid; an Oregon attorney is 
   `contract-issue` handler (non-admin, missing terms, reissue keeps the signed copy).
 - **Browser, on the Madison & Mitchell test wedding only:** issue, preview as the couple, sign on a
   phone-sized window, download the signed PDF and read its signing record; upload path; reissue;
-  the invoice layout after marking the deposit paid; Home card lines; old `/estimates` and `/money`
+  the invoice layout after marking the deposit paid; the add-on box saves, emails Chris once, shows "Chris has seen this" after Mark handled; Home card lines; old `/estimates` and `/money`
   links forward. Never on a real couple.
 - `/review` before pushing; `/qa` after deploying (Tier 1).
 
