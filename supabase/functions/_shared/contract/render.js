@@ -1,7 +1,7 @@
 // Renders a contract template into its final plain text. Pure and shared:
 // the Booking page, the admin preview and the Edge Functions all import this
-// file, so every copy shows the same words. Browser path: /assets/contract/render.js
-// (copied by scripts/build.sh).
+// file, so every copy shows the same words. scripts/build.sh copies it into the
+// site's assets, under contract/.
 import { TEMPLATE_2026_V1 } from "./template-2026-v1.js";
 
 export const TEMPLATES = { [TEMPLATE_2026_V1.version]: TEMPLATE_2026_V1 };

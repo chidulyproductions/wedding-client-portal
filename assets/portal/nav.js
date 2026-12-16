@@ -1,13 +1,12 @@
 // The menu across the top of every signed-in portal page. Links follow the
 // wedding's stage and the person's role, not what each page holds: a quoted
-// couple sees Estimates and Payments, a booked one also sees To-dos, Music and
+// couple sees Booking, a booked one also sees To-dos, Music and
 // Setup; a planner sees only Setup. Anything else (closed, or a stage or role
 // this code doesn't know yet) gets Home only, so something new never exposes a
 // section by accident.
 const SECTIONS = [
   { key: "home", label: "Home", path: "/home" },
-  { key: "estimates", label: "Estimates", path: "/estimates", couple: ["quoted", "booked"] },
-  { key: "money", label: "Payments", path: "/money", couple: ["quoted", "booked"] },
+  { key: "booking", label: "Booking", path: "/booking", couple: ["quoted", "booked"] },
   { key: "todos", label: "To-dos", path: "/todos", couple: ["booked"] },
   { key: "music", label: "Music", couple: ["booked"] },
   { key: "setup", label: "Setup", path: "/setup", couple: ["booked"], planner: ["quoted", "booked"] },

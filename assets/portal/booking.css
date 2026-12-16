@@ -1,0 +1,42 @@
+/* Booking page (booking.html). The package and payment-line styles came from
+   the old Estimates and Payments pages. */
+.packages { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 16px; }
+.package { border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
+.package.chosen { border-color: var(--accent); }
+.package .total { font-size: 1.6rem; }
+.package .meta { font-size: .9rem; color: var(--gray); }
+.package .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+/* Line items from Wave: name and amount on one row, the detail under it. */
+.items { list-style: none; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--border); }
+.items li { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.items .row { display: flex; justify-content: space-between; gap: 12px; }
+.items .amt { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.items .detail { font-size: .85rem; color: var(--gray); white-space: pre-line; margin-top: 2px; }
+.items li.sum { border-bottom: none; padding: 4px 0; color: var(--gray); }
+.items li.sum:first-of-type { padding-top: 8px; }
+.line { display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.line .what { flex: 1; min-width: 180px; }
+.line .meta { font-size: .85rem; color: var(--gray); }
+.line .amount { font-size: 1.1rem; min-width: 110px; text-align: right; }
+.paid { color: var(--gray); }
+.fee { font-size: .85rem; color: var(--gray); margin-top: 20px; }
+.lead { border: 1px solid var(--accent); border-radius: 14px; padding: 24px; margin-top: 16px; }
+.lead h2 { margin-top: 0; }
+.section { margin-top: 32px; }
+.section h2 { font-size: 1.2rem; }
+.addon textarea { width: 100%; min-height: 90px; font: inherit; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.addon .meta { font-size: .9rem; color: var(--gray); margin: 6px 0; }
+.contract-text { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: #fff; }
+.contract-text h3 { font-size: 1rem; margin: 18px 0 6px; }
+.contract-text h3.title { font-size: 1.1rem; margin-top: 0; }
+.contract-text p { white-space: pre-wrap; margin: 0 0 10px; }
+.contract-text li { margin: 0 0 6px 18px; }
+.sign { display: grid; gap: 12px; margin-top: 16px; max-width: 520px; }
+.sign input[type=text] { font: inherit; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.sign canvas { width: 100%; height: 150px; border: 1px dashed var(--gray); border-radius: 8px; background: #fff; }
+.sign label.check { display: flex; gap: 8px; align-items: flex-start; }
+.signed-line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.waiting { font-size: .95rem; color: var(--gray); }
+.lead .total { font-size: 1.6rem; margin-top: 8px; }
+.lead .meta { font-size: .9rem; color: var(--gray); }
+.lead .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
