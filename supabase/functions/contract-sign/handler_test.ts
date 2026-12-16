@@ -159,3 +159,30 @@ Deno.test("a recorded signature stands even if the PDF or the email fails", asyn
   assertEquals(res.status, 200);
   assertEquals(await res.json(), { signed: true, pdf: false });
 });
+
+Deno.test("a huge-picture PNG under the byte limit is refused", async () => {
+  const huge = PNG.slice(); new DataView(huge.buffer).setUint32(16, 8000); new DataView(huge.buffer).setUint32(20, 8000);
+  const { deps, calls } = fake();
+  assertEquals((await handle(form(draw({ signature: new File([huge], "s.png", { type: "image/png" }) })), deps)).status, 400);
+  assertEquals(calls.uploads.length, 0);
+});
+Deno.test("an oversized request is refused before its body is read", async () => {
+  const { deps } = fake();
+  const req = new Request("https://x", { method: "POST", headers: { Authorization: "Bearer tok", "content-length": String(12 * 1024 * 1024) }, body: "x" });
+  assertEquals((await handle(req, deps)).status, 413);
+});
+Deno.test("signing an old (reissued) contract says refresh", async () => {
+  const { deps } = fake({ signable: { ...row, status: "superseded" } });
+  const res = await handle(form(draw()), deps);
+  assertEquals(res.status, 409);
+  assert((await res.json()).stale);
+});
+Deno.test("if the partner signed meanwhile, the PDF is rebuilt with both", async () => {
+  const { deps, calls } = fake();
+  let n = 0;
+  // First look: one signature; every later look: two (the partner signed during the build).
+  deps.store.signatures = async () => (n++ === 0 ? [{} as never] : [{} as never, {} as never]);
+  const res = await handle(form(draw()), deps);
+  assertEquals(res.status, 200);
+  assertEquals(calls.signedPdf, 2, "saved once per build; the second covers both");
+});

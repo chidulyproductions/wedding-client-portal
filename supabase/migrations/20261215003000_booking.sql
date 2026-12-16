@@ -190,7 +190,9 @@ language sql stable security definer set search_path = public as $$
     on m.client_id = c.id and m.email = public.jwt_email() and m.removed_at is null and m.role = 'couple'
   where k.id = p_contract_id
     and k.source = 'issued'
-    and k.status in ('issued', 'signed')
+    -- superseded rows come back too, so contract-sign can say "refresh" rather
+    -- than "you can't sign"; record_contract_signature still refuses them.
+    and k.status in ('issued', 'signed', 'superseded')
     and public.is_member_of_client(c.id)
     and not coalesce(c.locked, false)
 $$;

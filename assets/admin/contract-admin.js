@@ -14,7 +14,13 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
     const win = window.open("", "_blank");
     const { data, error } = await sb.storage.from("client-docs").createSignedUrl(path, 600);
     if (error || !data?.signedUrl) { if (win) win.close(); return say("Couldn't open the PDF: " + (error?.message || "no link"), true); }
-    if (win) { win.opener = null; win.location.href = data.signedUrl; }
+    if (win) { win.opener = null; win.location.href = data.signedUrl; } else location.href = data.signedUrl;
+  }
+
+  // supabase-js reports a function's non-2xx as a generic message; the reason is in the body.
+  async function fnError(error) {
+    const b = await error.context?.json?.().catch(() => null);
+    return b?.error || error.message;
   }
 
   async function load() {
@@ -38,8 +44,12 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
       el("p", { textContent: row.body, style: "white-space:pre-wrap" }),
       el("p", { textContent: `${row.updated_by || "Couple"} · ${new Date(row.updated_at).toLocaleString()}${handled ? " · handled" : ""}` }),
       handled ? null : btn("Mark handled", async () => {
-        const { error } = await sb.from("addon_requests").update({ handled_at: new Date().toISOString() }).eq("client_id", clientId);
+        // Stamp the shown note's own time, and only if it hasn't changed since:
+        // a newer edit must not show the couple "Chris has seen this".
+        const { data, error } = await sb.from("addon_requests").update({ handled_at: row.updated_at })
+          .eq("client_id", clientId).eq("updated_at", row.updated_at).select("client_id");
         if (error) return say(error.message, true);
+        if (!data?.length) say("The couple changed their note since this loaded. Here's the new one.");
         load();
       }));
   }
@@ -83,8 +93,12 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
     const current = contracts.find((c) => c.status !== "superseded") || null;
     const chosen = estimates.find((e) => e.id === client.chosen_estimate_id) || null;
     const planner = members.find((m) => m.role === "planner") || null;
+    const defaults = contractFieldDefaults({ wedding: client, chosen, planner });
+    // A reissue starts from the last contract's fields, but the fee and invoice
+    // number always come from the package as it is now (it may have been re-pulled from Wave).
     const base = current?.fields && Object.keys(current.fields).length
-      ? current.fields : contractFieldDefaults({ wedding: client, chosen, planner });
+      ? { ...current.fields, ...(chosen ? { total_fee: defaults.total_fee, wave_invoice_no: defaults.wave_invoice_no || current.fields.wave_invoice_no } : {}) }
+      : defaults;
     const inputs = {};
     const form = FIELDS.filter((f) => f.key !== "contract_date").map((f) => {
       inputs[f.key] = el("input", { type: "text", value: base[f.key] ?? "", style: "width:340px" });
@@ -103,7 +117,7 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
       ev.target.disabled = true; say("Issuing…");
       const { error } = await sb.functions.invoke("contract-issue", { body: { action: "issue", clientId, fields: values() } });
       ev.target.disabled = false;
-      if (error) { const b = await error.context?.json?.().catch(() => null); return say(b?.error || error.message, true); }
+      if (error) return say(await fnError(error), true);
       say("Issued. Nothing was emailed: tell the couple yourself."); load();
     });
 
@@ -118,13 +132,13 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
       if (!f) return say("Choose the signed PDF first.", true);
       const fd = new FormData(); fd.set("action", "attach"); fd.set("clientId", clientId); fd.set("file", f);
       const { error } = await sb.functions.invoke("contract-issue", { body: fd });
-      if (error) { const b = await error.context?.json?.().catch(() => null); return say(b?.error || error.message, true); }
+      if (error) return say(await fnError(error), true);
       say("Attached as the signed contract."); load();
     });
     const rebuild = current?.status === "signed" && current.source === "issued" && !(current.contract_signatures || []).some((s) => s.method !== "portal")
       ? btn("Rebuild PDF", async () => {
           const { error } = await sb.functions.invoke("contract-issue", { body: { action: "rebuild", contractId: current.id } });
-          if (error) return say(error.message, true);
+          if (error) return say(await fnError(error), true);
           say("PDF rebuilt."); load();
         }) : null;
     const old = contracts.filter((c) => c.status === "superseded").map((c) =>

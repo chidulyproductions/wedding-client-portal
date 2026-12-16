@@ -33,7 +33,7 @@
   import { SUPABASE_URL } from "/assets/portal/config.js";
   import { CARD_FEE_NOTE, formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
   import { canChoose, chosenEstimate, lineItems, visibleEstimates } from "/assets/portal/estimates-logic.js";
-  import { addonStatusLine, bookingPhase, depositWaitsForContract } from "/assets/portal/booking-logic.js";
+  import { addonStatusLine, bookingPhase, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
   import { contractBlocks, sha256Hex } from "/assets/contract/render.js";
   import { signaturePad } from "/assets/portal/signature-pad.js";
   import { guardSection, mountNav, weddingParam } from "/assets/portal/nav.js";
@@ -98,9 +98,11 @@
     let showAll = canChoose(wedding.stage) && !chosen;
     const draw = () => {
       lead.replaceChildren();
-      const shown = showAll ? visibleEstimates(estimates, "quoted", null) : (chosen ? [chosen] : []);
+      // Booked without a pick (Chris hasn't recorded one): show every package rather than an empty card.
+      const shown = showAll || !chosen ? visibleEstimates(estimates, "quoted", null) : [chosen];
       intro.textContent = !estimates.length ? "Chris hasn't added your estimate yet."
-        : showAll ? "Compare the packages and choose the one you want." : "Your package.";
+        : showAll ? "Compare the packages and choose the one you want."
+        : chosen ? "Your package." : "Chris will confirm which package you're booked on.";
       const grid = h("div", { className: "packages" });
       for (const e of shown) {
         const isPick = chosen && e.id === chosen.id;
@@ -133,8 +135,8 @@
     const paid = payments.filter((l) => l.paid_on).reduce((s, l) => s + Number(lineAmount(l, payments, total) || 0), 0);
     const open = orderLines(payments).find((l) => !l.paid_on);
     const openAmt = open ? lineAmount(open, payments, total) : null;
-    const pay = open && safeHttpsUrl(open.wave_url) && !preview
-      ? h("a", { className: "btn", textContent: "Pay balance on Wave", href: safeHttpsUrl(open.wave_url), target: "_blank", rel: "noopener noreferrer" }) : null;
+    const pay = open && safeHttpsUrl(open.wave_url) && !preview && (openAmt === null || openAmt > 0)
+      ? h("a", { className: "btn", textContent: "Pay on Wave", href: safeHttpsUrl(open.wave_url), target: "_blank", rel: "noopener noreferrer" }) : null;
     lead.append(h("div", { className: "lead" },
       h("h2", { textContent: chosen?.wave_kind === "invoice" && chosen.wave_number ? `Invoice #${chosen.wave_number}` : (chosen?.label || "Your package") }),
       chosen ? itemList(chosen) : null,
@@ -176,11 +178,17 @@
       const s = signers[0];
       const who = signers.map((x) => x.name).join(" and ");
       cBody.append(h("div", { className: "signed-line" },
-        h("span", { textContent: `Signed ${shortDate(String(s.signed_at).slice(0, 10))} by ${who}` }),
+        h("span", { textContent: `Signed ${shortDate(pacificDay(s.signed_at))} by ${who}` }),
         pdfButton(contract.signed_pdf_path, "Download signed contract")));
     }
-    const canSign = !preview && contract.source === "issued" && !contract.i_signed && !contract.has_upload;
-    if (contract.body && (contract.status === "issued" || canSign)) {
+    const locked = !!wedding.locked;
+    const canSign = !preview && !locked && contract.source === "issued" && !contract.i_signed && !contract.has_upload;
+    if (locked && contract.status === "issued" && !preview) {
+      cBody.append(h("p", { className: "waiting", textContent: "Your booking is locked. Ask Chris before signing." }));
+    }
+    // The text shows while there's something to sign, and whenever no signed PDF
+    // exists yet (if building it failed, the couple can still read what they signed).
+    if (contract.body && (contract.status === "issued" || canSign || !contract.signed_pdf_path)) {
       const textBox = h("div", { className: "contract-text" });
       for (const b of contractBlocks(contract.body)) {
         if (b.type === "title") textBox.append(h("h3", { className: "title", textContent: b.text }));
@@ -212,7 +220,13 @@
         const res = await fetch(`${SUPABASE_URL}/functions/v1/contract-sign`, {
           method: "POST", headers: { Authorization: "Bearer " + await freshToken() }, body: fd });
         const out = await res.json().catch(() => ({}));
-        if (!res.ok) { say(out.error || "Your signature didn't save. Try again.", true); return false; }
+        if (!res.ok) {
+          // A timeout can come after the signature was saved: check before saying it failed.
+          const again = await sb.rpc("my_contract", { p_client_id: wedding.client_id });
+          const now = (again.data || [])[0];
+          if (now && now.contract_id === contract.contract_id && (now.i_signed || now.has_upload)) { location.reload(); return true; }
+          say(out.error || "Your signature didn't save. Try again.", true); return false;
+        }
         location.reload(); return true;
       }
       signBtn.addEventListener("click", async () => {
@@ -247,10 +261,11 @@
   const mBox = document.getElementById("money"), linesBox = document.getElementById("lines");
   const lines = orderLines(payments);
   const blockDeposit = phase === "estimate" && depositWaitsForContract(contract);
-  if (lines.length) {
+  const shownLines = phase === "estimate" ? lines.filter((x) => x.kind === "deposit") : lines;
+  if (shownLines.length) {
     mBox.hidden = false;
     document.getElementById("moneyTitle").textContent = phase === "estimate" ? "Deposit" : "Payments";
-    for (const l of phase === "estimate" ? lines.filter((x) => x.kind === "deposit") : lines) {
+    for (const l of shownLines) {
       const a = lineAmount(l, lines, total);
       const row = h("div", { className: "line" + (l.paid_on ? " paid" : "") },
         h("div", { className: "what" }, h("div", { textContent: l.label }),

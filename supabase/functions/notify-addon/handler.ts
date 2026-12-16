@@ -8,6 +8,8 @@ export type Note = { name: string; wedding_date: string; body: string; updated_b
 export type Deps = {
   claim: (token: string, clientId: string) => Promise<{ ok: boolean; rows: Note[] }>;
   send: (to: string[], subject: string, html: string) => Promise<boolean>;
+  // Undo a claim whose email failed, so the next save tries again.
+  release: (clientId: string, updatedAt: string) => Promise<void>;
 };
 export const cors = {
   "Access-Control-Allow-Origin": "https://clients.chiduly.com",
@@ -31,5 +33,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const html = `<p><b>${escapeHtml(n.updated_by ?? "The couple")}</b> asked about add-ons for <b>${escapeHtml(n.name)}</b> (${escapeHtml(n.wedding_date)}):</p>` +
     `<blockquote style="white-space:pre-wrap">${escapeHtml(n.body)}</blockquote>` +
     `<p>Update their package in Wave and pull it again, then press Mark handled in the admin page.</p>`;
-  return json({ sent: await deps.send([CHRIS_EMAIL], `Add-on request: ${n.name}`, html) });
+  const sent = await deps.send([CHRIS_EMAIL], `Add-on request: ${n.name}`, html).catch(() => false);
+  if (!sent) await deps.release(body.clientId, n.updated_at).catch((e) => console.error("notify-addon: release failed", e));
+  return json({ sent });
 }

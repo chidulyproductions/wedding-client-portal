@@ -26,7 +26,9 @@ export function signaturePad(canvas) {
   const stop = () => { drawing = false; };
   canvas.addEventListener("pointerup", stop);
   canvas.addEventListener("pointercancel", stop);
-  new ResizeObserver(fit).observe(canvas);
+  // Refit only while empty: turning a phone or a scrollbar appearing must not
+  // wipe a signature (it just scales with the box until the next try).
+  new ResizeObserver(() => { if (points === 0) fit(); }).observe(canvas);
   fit();
   return {
     isEmpty: () => points < 8,  // a dot or a slip is not a signature

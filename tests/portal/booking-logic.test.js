@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  addonStatusLine, bookingCardLine, bookingPhase, depositPaid, depositWaitsForContract,
+  addonStatusLine, bookingCardLine, bookingPhase, depositPaid, depositWaitsForContract, pacificDay,
 } from "../../assets/portal/booking-logic.js";
 
 const today = new Date("2026-12-20T12:00:00");
@@ -59,4 +59,20 @@ Deno.test("addonStatusLine", () => {
   assertEquals(addonStatusLine({ updated_at: "2026-12-04T18:00:00Z", updated_by: null, handled_at: "2026-12-03T18:00:00Z" }, today), "Last updated Dec 4");
   // Regression: an evening note in Portland is already tomorrow in UTC.
   assertEquals(addonStatusLine({ updated_at: "2026-12-03T02:30:00Z", updated_by: null, handled_at: null }, today), "Last updated Dec 2");
+});
+
+// Regressions from the adversarial review (2026-12-16).
+Deno.test("card: a quoted couple with no pick compares packages before the deposit", () => {
+  assertEquals(bookingCardLine({ stage: "quoted", estimates: est, chosenId: null, payments: [dep(false), bal(false)], contract: null, today }),
+    "2 packages to compare");
+});
+Deno.test("card: an undated unpaid balance still shows, with or without an amount", () => {
+  const undated = { ...bal(false), due_date: null, amount: 500 };
+  assertEquals(bookingCardLine({ stage: "booked", estimates: est, chosenId: "e2", payments: [dep(true), undated], contract: signed, today }),
+    "Balance $500.00 to pay");
+  assertEquals(bookingCardLine({ stage: "booked", estimates: [], chosenId: null, payments: [dep(true), bal(false)], contract: signed, today }),
+    "Balance due Jun 1, 2027");
+});
+Deno.test("pacificDay gives the Portland calendar day", () => {
+  assertEquals(pacificDay("2026-12-03T02:30:00Z"), "2026-12-02");
 });

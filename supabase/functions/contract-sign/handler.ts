@@ -5,6 +5,7 @@
 import { bearer } from "../_shared/admin.ts";
 import { escapeHtml } from "../_shared/email.ts";
 import { signedPdfBytes, type Store } from "../_shared/contract/store.ts";
+import { pngSize } from "../_shared/contract/pdf.ts";
 
 export type Signable = {
   contract_id: string; client_id: string; client_name: string; wedding_date: string; body_sha256: string; status: string;
@@ -21,7 +22,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STALE = { error: "Your contract was updated. Refresh to read the new version.", stale: true };
-const MAX_PNG = 300 * 1024, MAX_PDF = 10 * 1024 * 1024;
+const MAX_PNG = 300 * 1024, MAX_PDF = 10 * 1024 * 1024, MAX_SIG_W = 3000, MAX_SIG_H = 1200;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const isPng = (b: Uint8Array) => b.length > 8 && PNG_MAGIC.every((x, i) => b[i] === x);
 const isPdf = (b: Uint8Array) => new TextDecoder().decode(b.slice(0, 5)) === "%PDF-";
@@ -43,6 +44,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const token = bearer(req);
   if (!token) return json({ error: "sign in first" }, 401);
+  // Refuse a body bigger than any real request before reading it (the caller isn't verified yet).
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_PDF + 1024 * 1024) return json({ error: "That file is too big." }, 413);
   const fd = await req.formData().catch(() => null);
   if (!fd) return json({ error: "bad request" }, 400);
   const mode = String(fd.get("mode") ?? "");
@@ -55,6 +58,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const who = await deps.store.userRpc(token, "contract_for_signing", { p_contract_id: contractId });
   const row = who.ok && Array.isArray(who.data) ? (who.data[0] as Signable | undefined) : undefined;
   if (!row) return json({ error: "You can't sign this contract." }, 403);
+  if (row.status === "superseded") return json(STALE, 409);
   if (row.body_sha256 !== sha) return json(STALE, 409);
   if (row.has_upload) return json({ error: "This contract is already signed." }, 409);
   if (row.already_signed) return json({ error: "You've already signed this contract." }, 409);
@@ -73,6 +77,9 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (!(sig instanceof File) || sig.size > MAX_PNG) return json({ error: "Draw your signature." }, 400);
     const png = new Uint8Array(await sig.arrayBuffer());
     if (!isPng(png)) return json({ error: "Draw your signature." }, 400);
+    const size = pngSize(png);
+    // The pad makes images of about 1500×450 at most; anything far bigger is not from it.
+    if (!size || size.width > MAX_SIG_W || size.height > MAX_SIG_H) return json({ error: "Draw your signature." }, 400);
     const path = `${row.client_id}/contracts/sig-${deps.uuid()}.png`;
     await deps.store.upload(path, png, "image/png");
     stored = path;
@@ -106,11 +113,19 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     try {
       const contract = await deps.store.contractById(contractId);
       if (contract) {
-        const bytes = await signedPdfBytes(deps.store, contract, await deps.store.signatures(contractId));
-        const path = `${row.client_id}/contracts/${deps.uuid()}.pdf`;
-        await deps.store.upload(path, bytes, "application/pdf");
-        await deps.store.setSignedPdf(contractId, path);
-        pdfOk = true;
+        // Partners signing at the same moment each build from the signatures they
+        // can see, and the slower save wins. So after saving, look again: if a
+        // signature arrived meanwhile, build once more so the PDF has everyone.
+        let sigs = await deps.store.signatures(contractId);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const bytes = await signedPdfBytes(deps.store, contract, sigs);
+          const path = `${row.client_id}/contracts/${deps.uuid()}.pdf`;
+          await deps.store.upload(path, bytes, "application/pdf");
+          await deps.store.setSignedPdf(contractId, path);
+          const now = await deps.store.signatures(contractId);
+          if (now.length === sigs.length) { pdfOk = true; break; }
+          sigs = now;
+        }
       }
     } catch (e) { console.error("contract-sign: PDF build failed", e); }
   }

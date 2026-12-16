@@ -13,9 +13,21 @@ export type PdfSigner = {
 const CP1252 = new Set([..."€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"].map((c) => c.codePointAt(0)!));
 const SWAP: Record<string, string> = { "−": "-", "‐": "-", "‑": "-", "≥": ">=", "≤": "<=", "\t": " ", " ": " " };
 
+// Width and height from a PNG's IHDR header, or null if it isn't a PNG. A small
+// file can still be a huge picture, and decoding one can exhaust the function's memory.
+export function pngSize(b: Uint8Array): { width: number; height: number } | null {
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (b.length < 24 || !sig.every((x, i) => b[i] === x)) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  return { width: v.getUint32(16), height: v.getUint32(20) };
+}
+
+// Standard fonts draw Windows-1252 only. NFC first, so an accent typed as a
+// separate mark joins its letter; anything still outside becomes "?". The
+// stored contract text and fingerprint are unaffected: this is the PDF copy.
 export function winAnsi(s: string): string {
   let out = "";
-  for (const ch of s) {
+  for (const ch of s.normalize("NFC")) {
     if (SWAP[ch] !== undefined) { out += SWAP[ch]; continue; }
     const cp = ch.codePointAt(0)!;
     out += (cp >= 0x20 && cp <= 0x7e) || (cp >= 0xa0 && cp <= 0xff) || CP1252.has(cp) ? ch : "?";
@@ -32,19 +44,29 @@ function newPage(c: Ctx) {
   c.page = c.doc.addPage([W, H]);
   c.y = H - M;
 }
-function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const out: string[] = [];
+  const fits = (t: string) => font.widthOfTextAtSize(t, size) <= width;
   for (const raw of winAnsi(text).split("\n")) {
     let line = "";
-    for (const word of raw.split(" ")) {
+    for (let word of raw.split(" ")) {
+      // A word wider than the line (a long email, a run of letters) is split by character.
+      while (!fits(word)) {
+        let cut = 1;
+        while (cut < word.length && fits(word.slice(0, cut + 1))) cut++;
+        if (line) { out.push(line); line = ""; }
+        out.push(word.slice(0, cut));
+        word = word.slice(cut);
+      }
       const next = line ? `${line} ${word}` : word;
-      if (font.widthOfTextAtSize(next, size) > width && line) { out.push(line); line = word; }
+      if (!fits(next) && line) { out.push(line); line = word; }
       else line = next;
     }
     out.push(line);
   }
   return out;
 }
+
 function write(c: Ctx, text: string, opts: { font?: PDFFont; size?: number; indent?: number; gap?: number } = {}) {
   const font = opts.font ?? c.font, size = opts.size ?? SIZE, indent = opts.indent ?? 0;
   for (const line of wrap(text, font, size, W - 2 * M - indent)) {

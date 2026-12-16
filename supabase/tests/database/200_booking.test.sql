@@ -148,7 +148,7 @@ select is((select count(*)::int from public.contracts where client_id = '0000000
 select is((select status from public.contracts where body = 'Body one'), 'superseded', 'old one superseded');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","email":"ben@test.invalid","role":"authenticated"}', true);
-select is((select count(*)::int from public.contract_for_signing((select one from ids))), 0, 'superseded contract: no signing');
+select is((select status from public.contract_for_signing((select one from ids))), 'superseded', 'a superseded contract comes back marked superseded (the function says refresh)');
 reset role;
 select throws_ok($$ select public.record_contract_signature((select id from public.contracts where body = 'Body one'),
   '00000000-0000-0000-0000-0000000000d2', 'ben@test.invalid', 'Ben', 'p', null, 'portal', null, null, 'sha-one') $$,

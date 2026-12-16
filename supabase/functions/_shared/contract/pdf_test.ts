@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { PDFDocument } from "npm:pdf-lib@1.17.1";
-import { buildContractPdf, winAnsi } from "./pdf.ts";
+import { PDFDocument, StandardFonts } from "npm:pdf-lib@1.17.1";
+import { buildContractPdf, pngSize, winAnsi, wrap } from "./pdf.ts";
 
 // A 1×1 transparent PNG.
 const PNG = Uint8Array.from(atob(
@@ -31,4 +31,21 @@ Deno.test("adds the signing record page", async () => {
     artist: { name: "Chris D.", date: "December 15, 2026", png: PNG }, signers: [signer, { ...signer, name: "Ben", email: "ben@test.invalid" }] }));
   // The signing record starts on its own page, so a signed copy is always longer.
   assert(signed.getPageCount() > unsigned.getPageCount());
+});
+
+Deno.test("winAnsi composes accents first, so a decomposed é survives", () => {
+  assertEquals(winAnsi("José"), "José");
+});
+Deno.test("pngSize reads the header; a tiny-file, huge-picture PNG is caught", () => {
+  assertEquals(pngSize(PNG), { width: 1, height: 1 });
+  const huge = PNG.slice(); new DataView(huge.buffer).setUint32(16, 8000); new DataView(huge.buffer).setUint32(20, 8000);
+  assertEquals(pngSize(huge), { width: 8000, height: 8000 });
+  assertEquals(pngSize(new Uint8Array([1, 2, 3])), null);
+});
+Deno.test("a long unbroken word is split to fit the page", async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const lines = wrap("x".repeat(400), font, 10, 200);
+  assert(lines.length > 1);
+  for (const l of lines) assert(font.widthOfTextAtSize(l, 10) <= 200);
 });

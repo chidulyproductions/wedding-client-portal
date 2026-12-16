@@ -88,13 +88,20 @@ export function makeStore(env: ServiceEnv, anonKey: string): Store {
 // every portal signature so far.
 export async function signedPdfBytes(store: Store, contract: ContractRow, sigs: SigRow[]): Promise<Uint8Array> {
   const terms = contract.terms_version ? await store.termsByVersion(contract.terms_version) : null;
-  const artistPng = terms?.artist_signature_path ? await store.download(terms.artist_signature_path) : null;
+  // A stored image that can't be fetched fails the build: a signed PDF with a
+  // blank signature line would look complete and isn't.
+  const need = async (path: string) => {
+    const bytes = await store.download(path);
+    if (!bytes) throw new Error(`signature image missing: ${path}`);
+    return bytes;
+  };
+  const artistPng = terms?.artist_signature_path ? await need(terms.artist_signature_path) : null;
   const signers: PdfSigner[] = [];
   for (const s of sigs) {
     signers.push({
       name: s.typed_name ?? "Signed copy", email: s.email, method: s.method, signedAt: s.signed_at,
       ip: s.ip, userAgent: s.user_agent, sha256: s.text_sha256,
-      png: s.signature_path ? await store.download(s.signature_path) : null,
+      png: s.signature_path ? await need(s.signature_path) : null,
     });
   }
   return buildContractPdf({
