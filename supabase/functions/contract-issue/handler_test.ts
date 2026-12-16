@@ -29,6 +29,7 @@ function fake(over: Partial<Store> = {}) {
     setSignedPdf: async () => {},
     upload: async (p: string) => { calls.uploads.push(p); },
     download: async () => PNG,
+    remove: async () => {},
     ...over,
   } as Store;
   const deps: Deps = { isAdmin: async (t) => t === "admin", store, now: () => new Date("2026-12-15T20:00:00Z"), uuid: () => "u1" };

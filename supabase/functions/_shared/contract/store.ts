@@ -29,6 +29,7 @@ export type Store = {
   setSignedPdf(id: string, path: string): Promise<void>;
   upload(path: string, bytes: Uint8Array, type: string): Promise<void>;
   download(path: string): Promise<Uint8Array | null>;
+  remove(path: string): Promise<void>;
 };
 
 export function makeStore(env: ServiceEnv, anonKey: string): Store {
@@ -75,6 +76,10 @@ export function makeStore(env: ServiceEnv, anonKey: string): Store {
     async download(path) {
       const res = await fetch(`${env.url}/storage/v1/object/client-docs/${path}`, { headers: svc });
       return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+    },
+    async remove(path) {
+      const res = await fetch(`${env.url}/storage/v1/object/client-docs/${path}`, { method: "DELETE", headers: svc });
+      if (!res.ok) throw new Error(`remove ${res.status} ${await res.text()}`);
     },
   };
 }

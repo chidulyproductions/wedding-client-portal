@@ -12,7 +12,7 @@ const row: Signable = {
 };
 
 function fake(over: { signable?: Signable | null; rpc?: Store["rpc"] } = {}) {
-  const calls = { rpc: [] as [string, Record<string, unknown>][], uploads: [] as string[], emails: 0, signedPdf: 0 };
+  const calls = { rpc: [] as [string, Record<string, unknown>][], uploads: [] as string[], removed: [] as string[], emails: 0, signedPdf: 0 };
   const store = {
     latestTerms: async () => null, termsByVersion: async () => null,
     contractById: async () => ({ id: CID, client_id: row.client_id, source: "issued", template_version: "wedding-2026-v1", terms_version: 1,
@@ -22,6 +22,7 @@ function fake(over: { signable?: Signable | null; rpc?: Store["rpc"] } = {}) {
     userRpc: async () => ({ ok: true, data: over.signable === null ? [] : [over.signable ?? row] }),
     setSignedPdf: async () => { calls.signedPdf++; },
     upload: async (p: string) => { calls.uploads.push(p); },
+    remove: async (p: string) => { calls.removed.push(p); },
     download: async () => null,
   } as unknown as Store;
   const deps: Deps = { store, uuid: () => "u1", sendChris: async () => { calls.emails++; return true; } };
@@ -100,8 +101,18 @@ Deno.test("upload onto a signed contract: 409", async () => {
     file: new File([new TextEncoder().encode("%PDF-1.4 x")], "s.pdf", { type: "application/pdf" }) }), deps);
   assertEquals(res.status, 409);
 });
-Deno.test("clientIp prefers the first forwarded address", () => {
+Deno.test("clientIp prefers Cloudflare's own header, which a caller can't set", () => {
+  // Regression: a caller-supplied X-Forwarded-For used to be stored as the signer's IP.
+  assertEquals(clientIp(new Request("https://x", { headers: { "cf-connecting-ip": "198.51.100.3", "x-forwarded-for": "1.2.3.4, 198.51.100.3" } })), "198.51.100.3");
   assertEquals(clientIp(new Request("https://x", { headers: { "x-forwarded-for": "198.51.100.1, 10.0.0.2" } })), "198.51.100.1");
-  assertEquals(clientIp(new Request("https://x", { headers: { "cf-connecting-ip": "198.51.100.3" } })), "198.51.100.3");
   assertEquals(clientIp(new Request("https://x")), null);
+});
+Deno.test("a refused signature removes the file it uploaded", async () => {
+  const { deps, calls } = fake({ rpc: async () => ({ ok: false, status: 400, data: null, error: "closed" }) });
+  assertEquals((await handle(form(draw()), deps)).status, 409);
+  assertEquals(calls.removed, calls.uploads);
+  const up = fake({ rpc: async () => ({ ok: false, status: 409, data: null, error: "duplicate key value (23505)" }) });
+  await handle(form({ mode: "upload", contractId: CID, sha256: SHA,
+    file: new File([new TextEncoder().encode("%PDF-1.4 x")], "s.pdf", { type: "application/pdf" }) }), up.deps);
+  assertEquals(up.calls.removed.length, 1);
 });

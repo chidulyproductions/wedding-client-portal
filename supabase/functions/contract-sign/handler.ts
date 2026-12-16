@@ -26,12 +26,16 @@ const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const isPng = (b: Uint8Array) => b.length > 8 && PNG_MAGIC.every((x, i) => b[i] === x);
 const isPdf = (b: Uint8Array) => new TextDecoder().decode(b.slice(0, 5)) === "%PDF-";
 
-// Supabase passes the caller's address in x-forwarded-for (first entry).
-// Confirm on the deployed function during Task 11 and note the result in ERRORS.md if it differs.
+// The signer's address for the signing record. Cloudflare (in front of
+// Supabase's functions) sets cf-connecting-ip itself and replaces any value a
+// caller sends; the start of X-Forwarded-For is whatever the caller wrote, so it
+// is only a fallback. Checked on the deployed function: see ERRORS.md.
 export function clientIp(req: Request): string | null {
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim() || null;
   const xff = req.headers.get("x-forwarded-for");
   if (xff) return xff.split(",")[0].trim() || null;
-  return req.headers.get("cf-connecting-ip") || null;
+  return null;
 }
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
@@ -59,6 +63,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const ip = clientIp(req);
   const ua = (req.headers.get("user-agent") ?? "").slice(0, 500) || null;
   let args: Record<string, unknown>;
+  let stored = "";
 
   if (mode === "draw") {
     const typedName = String(fd.get("typedName") ?? "").trim().replace(/\s+/g, " ");
@@ -70,6 +75,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (!isPng(png)) return json({ error: "Draw your signature." }, 400);
     const path = `${row.client_id}/contracts/sig-${deps.uuid()}.png`;
     await deps.store.upload(path, png, "image/png");
+    stored = path;
     args = { p_typed_name: typedName, p_signature_path: path, p_uploaded_pdf_path: null, p_method: "portal" };
   } else {
     const file = fd.get("file");
@@ -78,6 +84,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (!isPdf(pdf)) return json({ error: "That file isn't a PDF." }, 400);
     const path = `${row.client_id}/contracts/upload-${deps.uuid()}.pdf`;
     await deps.store.upload(path, pdf, "application/pdf");
+    stored = path;
     args = { p_typed_name: null, p_signature_path: null, p_uploaded_pdf_path: path, p_method: "upload" };
   }
 
@@ -85,6 +92,8 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     p_contract_id: contractId, p_member_id: row.member_id, p_email: row.member_email, p_ip: ip, p_user_agent: ua, p_sha: sha, ...args,
   });
   if (!r.ok) {
+    // Nothing recorded, so the file is junk: remove it (best effort).
+    await deps.store.remove(stored).catch((e) => console.error("contract-sign: cleanup failed", e));
     if (/stale/.test(r.error)) return json(STALE, 409);
     if (/closed/.test(r.error)) return json({ error: "This contract is already signed." }, 409);
     if (r.status === 409 || /duplicate|23505/.test(r.error)) return json({ error: "You've already signed this contract." }, 409);
