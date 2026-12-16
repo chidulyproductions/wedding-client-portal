@@ -16,6 +16,13 @@ First run: the test wedding, 2026-12-15 (Black Butte Ranch).
   - power
   - each sound location (ceremony, cocktail, reception)
   - planner contact
+- Search chris@chiduly.com for the couple's names, the planner and the venue's domain, **before the website**. Planners and venue staff send the real layouts by email, and those beat anything on the website. Look for:
+  - the planner's layout screenshots and final Wedding Manual (its "Layout" pages show the DJ positions)
+  - the venue's floor plan PDFs: their titles carry the room's official name
+  - power answers and photos from the venue's events staff
+  - walkthrough emails, where the planner says where each part of the day happens
+- Ask Chris before downloading any attachment, and say each file's name, sender and size. Save the downloads in the event folder under `venue layouts (from email)/`.
+- For Madison & Mitch, the emails named the room (the Great Room), put the ceremony on the Event Lawn rather than in the grove, and found a second power point. None of that was on the website.
 
 ## 2. Search the venue's website
 
