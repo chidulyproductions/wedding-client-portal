@@ -1,0 +1,151 @@
+// Admin: the add-on note, standard contract terms (once, versioned), and each
+// wedding's contract (fields, preview, issue, reissue, rebuild, paper copy).
+// Every database value is rendered with textContent via el().
+import { CURRENT_TEMPLATE, FIELDS, MissingFieldsError, TEMPLATES, TERM_FIELDS, contractFieldDefaults, renderContract } from "/assets/contract/render.js";
+import { signaturePad } from "/assets/portal/signature-pad.js";
+
+export function contractSections({ sb, el, note, client, clientId, estimates, refresh }) {
+  const status = el("div");
+  const say = (text, isError = false) => status.replaceChildren(note(text, isError));
+  const btn = (text, onClick) => el("button", { className: "action-btn", textContent: text, on: { click: onClick } });
+  const addonBox = el("div"), termsBox = el("div"), contractBox = el("div");
+
+  async function openPdf(path) {
+    const win = window.open("", "_blank");
+    const { data, error } = await sb.storage.from("client-docs").createSignedUrl(path, 600);
+    if (error || !data?.signedUrl) { if (win) win.close(); return say("Couldn't open the PDF: " + (error?.message || "no link"), true); }
+    if (win) { win.opener = null; win.location.href = data.signedUrl; }
+  }
+
+  async function load() {
+    const [aRes, tRes, cRes, mRes] = await Promise.all([
+      sb.from("addon_requests").select("*").eq("client_id", clientId).maybeSingle(),
+      sb.from("contract_terms").select("*").order("version", { ascending: false }).limit(1).maybeSingle(),
+      sb.from("contracts").select("*, contract_signatures(*)").eq("client_id", clientId).order("issued_at", { ascending: false }),
+      sb.from("client_members").select("display_name, email, role").eq("client_id", clientId).is("removed_at", null),
+    ]);
+    if (aRes.error || tRes.error || cRes.error || mRes.error) return say((aRes.error || tRes.error || cRes.error || mRes.error).message, true);
+    drawAddon(aRes.data);
+    drawTerms(tRes.data);
+    drawContract(cRes.data || [], tRes.data, mRes.data || []);
+  }
+
+  // ── Add-on note ──
+  function drawAddon(row) {
+    if (!row || !row.body) return addonBox.replaceChildren(el("p", { textContent: "No add-on requests." }));
+    const handled = row.handled_at && row.handled_at >= row.updated_at;
+    addonBox.replaceChildren(
+      el("p", { textContent: row.body, style: "white-space:pre-wrap" }),
+      el("p", { textContent: `${row.updated_by || "Couple"} · ${new Date(row.updated_at).toLocaleString()}${handled ? " · handled" : ""}` }),
+      handled ? null : btn("Mark handled", async () => {
+        const { error } = await sb.from("addon_requests").update({ handled_at: new Date().toISOString() }).eq("client_id", clientId);
+        if (error) return say(error.message, true);
+        load();
+      }));
+  }
+
+  // ── Standard terms (shared by every wedding; saving adds a new version) ──
+  function drawTerms(terms) {
+    const inputs = {};
+    const rows = TERM_FIELDS.map((f) => {
+      inputs[f.key] = el("input", { type: f.kind === "text" ? "text" : "number", step: "any", value: terms?.[f.key] ?? "" });
+      return el("label", { textContent: f.label + " " }, inputs[f.key]);
+    });
+    const canvas = el("canvas", { style: "width:320px;height:100px;border:1px dashed #999;background:#fff" });
+    const save = btn("Save terms (new version)", async () => {
+      const row = {};
+      for (const f of TERM_FIELDS) {
+        const v = inputs[f.key].value.trim();
+        if (!v) return say(`Fill in: ${f.label}`, true);
+        row[f.key] = f.kind === "text" ? v : Number(v);
+      }
+      row.artist_signature_path = terms?.artist_signature_path ?? null;
+      if (!pad.isEmpty()) {
+        const path = `_artist/signature-${crypto.randomUUID()}.png`;
+        const { error: upErr } = await sb.storage.from("client-docs").upload(path, await pad.toBlob(), { contentType: "image/png" });
+        if (upErr) return say(upErr.message, true);
+        row.artist_signature_path = path;
+      }
+      if (!row.artist_signature_path) return say("Draw your signature in the box first.", true);
+      const { error } = await sb.from("contract_terms").insert(row);
+      if (error) return say(error.message, true);
+      say("Terms saved."); load();
+    });
+    const details = el("details", {}, el("summary", { textContent: terms ? `Contract terms (version ${terms.version})` : "Contract terms (not set yet)" }),
+      ...rows, el("p", { textContent: terms?.artist_signature_path ? "Your signature is saved. Draw again only to replace it." : "Draw your Artist signature:" }),
+      canvas, btn("Clear", () => pad.clear()), save);
+    termsBox.replaceChildren(details);
+    const pad = signaturePad(canvas);
+  }
+
+  // ── This wedding's contract ──
+  function drawContract(contracts, terms, members) {
+    const current = contracts.find((c) => c.status !== "superseded") || null;
+    const chosen = estimates.find((e) => e.id === client.chosen_estimate_id) || null;
+    const planner = members.find((m) => m.role === "planner") || null;
+    const base = current?.fields && Object.keys(current.fields).length
+      ? current.fields : contractFieldDefaults({ wedding: client, chosen, planner });
+    const inputs = {};
+    const form = FIELDS.filter((f) => f.key !== "contract_date").map((f) => {
+      inputs[f.key] = el("input", { type: "text", value: base[f.key] ?? "", style: "width:340px" });
+      return el("label", { textContent: f.label + (f.optional ? " (optional) " : " ") }, inputs[f.key]);
+    });
+    const values = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value]));
+    const preview = el("pre", { style: "white-space:pre-wrap;max-height:360px;overflow:auto;border:1px solid #ddd;padding:8px", hidden: true });
+    const show = btn("Preview", () => {
+      try {
+        preview.textContent = renderContract(TEMPLATES[CURRENT_TEMPLATE], { ...values(), contract_date: "(the day you press Issue)" }, terms || {});
+        preview.hidden = false; say("");
+      } catch (e) { say(e instanceof MissingFieldsError ? e.message : String(e), true); }
+    });
+    const issue = btn(current ? "Reissue" : "Issue", async (ev) => {
+      if (current?.status === "signed" && !confirm("This contract is signed. Reissue anyway? The signed one is kept as superseded.")) return;
+      ev.target.disabled = true; say("Issuing…");
+      const { error } = await sb.functions.invoke("contract-issue", { body: { action: "issue", clientId, fields: values() } });
+      ev.target.disabled = false;
+      if (error) { const b = await error.context?.json?.().catch(() => null); return say(b?.error || error.message, true); }
+      say("Issued. Nothing was emailed: tell the couple yourself."); load();
+    });
+
+    const stateLine = !current ? "No contract yet."
+      : current.status === "issued" ? `Issued ${new Date(current.issued_at).toLocaleDateString()}, waiting for a signature.`
+      : `Signed ${new Date(current.signed_at).toLocaleDateString()}.`;
+    const sigs = (current?.contract_signatures || []).map((s) =>
+      el("li", { textContent: `${s.typed_name || s.email || "Signed copy"} · ${s.method} · ${new Date(s.signed_at).toLocaleString()}${s.ip ? " · " + s.ip : ""}` }));
+    const file = el("input", { type: "file", accept: "application/pdf" });
+    const attach = btn("Attach paper-signed PDF", async () => {
+      const f = file.files?.[0];
+      if (!f) return say("Choose the signed PDF first.", true);
+      const fd = new FormData(); fd.set("action", "attach"); fd.set("clientId", clientId); fd.set("file", f);
+      const { error } = await sb.functions.invoke("contract-issue", { body: fd });
+      if (error) { const b = await error.context?.json?.().catch(() => null); return say(b?.error || error.message, true); }
+      say("Attached as the signed contract."); load();
+    });
+    const rebuild = current?.status === "signed" && current.source === "issued" && !(current.contract_signatures || []).some((s) => s.method !== "portal")
+      ? btn("Rebuild PDF", async () => {
+          const { error } = await sb.functions.invoke("contract-issue", { body: { action: "rebuild", contractId: current.id } });
+          if (error) return say(error.message, true);
+          say("PDF rebuilt."); load();
+        }) : null;
+    const old = contracts.filter((c) => c.status === "superseded").map((c) =>
+      el("li", {}, el("span", { textContent: `Superseded · issued ${new Date(c.issued_at).toLocaleDateString()} ` }),
+        c.signed_pdf_path ? btn("Signed PDF", () => openPdf(c.signed_pdf_path)) : null));
+
+    contractBox.replaceChildren(
+      el("p", { textContent: stateLine }),
+      sigs.length ? el("ul", {}, ...sigs) : null,
+      current?.unsigned_pdf_path ? btn("Unsigned PDF", () => openPdf(current.unsigned_pdf_path)) : null,
+      current?.signed_pdf_path ? btn("Signed PDF", () => openPdf(current.signed_pdf_path)) : null,
+      rebuild,
+      el("details", {}, el("summary", { textContent: "Contract details" }), ...form, show, issue, preview),
+      el("details", {}, el("summary", { textContent: "Attach a paper-signed copy" }), file, attach),
+      old.length ? el("details", {}, el("summary", { textContent: "Earlier versions" }), el("ul", {}, ...old)) : null);
+  }
+
+  load();
+  return [
+    el("h3", { textContent: "Add-on requests" }), addonBox,
+    el("h3", { textContent: "Contract" }), contractBox, termsBox,
+    status,
+  ];
+}
