@@ -4,10 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist
-cp index.html home.html todos.html estimates.html money.html setup.html admin.html spotify-selections.html 404.html dist/
+cp index.html home.html todos.html booking.html estimates.html money.html setup.html admin.html spotify-selections.html 404.html dist/
 cp chi-duly-logo.svg logo2.png portal-helpers.js dist/
 cp _headers _redirects dist/
 cp -r assets dist/
+# The contract renderer is shared with the Edge Functions; pages load it from /assets/contract/.
+mkdir -p dist/assets/contract
+cp supabase/functions/_shared/contract/render.js supabase/functions/_shared/contract/template-2026-v1.js dist/assets/contract/
 # Scripts and styles move to /v/<content hash>/ (see the script for why).
 node scripts/version-assets.js dist
 # Fail the build (Cloudflare then keeps the last good deploy) on a missing file

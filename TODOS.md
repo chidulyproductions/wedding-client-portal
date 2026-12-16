@@ -68,3 +68,13 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 - **P3 · ~30 min · A second invoice for one wedding shows as a pickable package while quoted**, and its payments never show (the money model has one deposit and one balance). Rare; hide invoice rows that aren't the pick while quoted. From the adversarial review.
 - **P3 · ~30 min · Pulling an estimate again after its invoice took the row over adds a duplicate package.** The invoice overwrote the row's `wave_id`. Keep the original estimate id in its own column and match either. From the adversarial review.
 - **P3 · ~30 min · Two pulls of a changed document at the same moment can leave one copied PDF with nothing pointing to it.** The admin button now blocks a double press; a server-side guard (PATCH only if `pdf_path` is unchanged, else delete the new file) would close it fully. `storage-watch` lists such files. From the adversarial review.
+
+## Booking Page Follow-ups (from the Booking page build, 2026-12-16)
+**Priority:** P1 | **Effort:** S each
+**Deferred because:** Chris's decisions, not code.
+
+- **Balance due date:** the contract (section 3) says the balance is due 7 days before the event; Wave's due date is the wedding date. Pick one and make the other match before the first real contract goes out.
+- **Hilary & Sam:** they signed the older contract template. Attach their signed copy as a paper upload, or issue the 2026 contract?
+- **Standard terms and Artist signature:** Chris fills these in the admin Portal panel (Contract terms) before the first real Issue. Nothing can be issued until then.
+- **Non-Latin names in the PDF** (P2, S): the PDF uses the built-in Helvetica, which can't draw letters outside Western European (e.g. Vietnamese "ễ", Polish "Ł"); they print as "?". The stored contract text and its fingerprint keep the real letters. Fix: embed a Unicode font (e.g. Noto Sans) through `@pdf-lib/fontkit`. Needs a font file added to the repo, so deferred until a couple needs it.
+- **Uploaded signed copies are trusted as-is** (P3, S): a PDF uploaded through "Prefer paper?" counts as signed whatever it contains; Chris's email is the only prompt to check it. If that becomes a problem, add a "needs review" state shown in admin until Chris confirms it.

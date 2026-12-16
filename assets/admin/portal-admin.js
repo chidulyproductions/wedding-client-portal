@@ -1,9 +1,11 @@
 // Admin panels for the client portal: members and invites, the portal switch,
-// venue, the wedding's to-dos (including private ones), and the template.
+// venue, money, the contract and add-on notes (contract-admin.js), the wedding's
+// to-dos (including private ones), and the template.
 // Every user-entered string is rendered with textContent.
 
 import { editPayload } from "/assets/portal/todos-logic.js";
 import { moneySections } from "/assets/admin/money-admin.js";
+import { contractSections } from "/assets/admin/contract-admin.js";
 
 const sb = window.__adminSb;
 const dlg = () => document.getElementById("portal-dialog");
@@ -187,6 +189,7 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
     el("h3", { textContent: "Venue" }), venue, saveVenue,
     ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], status, refresh, waveFlash,
       reopen: (flash) => window.openPortalPanel(clientId, flash) }),
+    ...contractSections({ sb, el, note, client, clientId, estimates: estimates || [], refresh }),
     el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, newRole, addMember,
     el("h3", { textContent: "To-dos" }), ...todoRows,
     el("div", {}, tBody, tOwner, el("label", {}, tPrivate, " private"), tDue, addTodo),

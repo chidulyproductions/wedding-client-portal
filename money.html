@@ -2,83 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Payments · Chi Duly Productions</title>
   <meta name="robots" content="noindex">
-  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/portal/portal.css">
-  <link rel="stylesheet" href="/assets/portal/nav.css">
-  <style>
-    .line { display: flex; gap: 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
-    .line .what { flex: 1; min-width: 180px; }
-    .line .meta { font-size: .85rem; color: var(--gray); }
-    .line .amount { font-size: 1.1rem; min-width: 110px; text-align: right; }
-    .paid { color: var(--gray); }
-    .fee { font-size: .85rem; color: var(--gray); margin-top: 20px; }
-  </style>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+  <title>Booking · Chi Duly Productions</title>
+  <script>location.replace("/booking" + location.search + location.hash);</script>
 </head>
-<body>
-<main>
-  <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
-  <h1>Payments</h1>
-  <p class="sub" id="package"></p>
-  <div id="lines"></div>
-  <p class="fee" id="fee"></p>
-  <p class="msg" id="msg" role="status" aria-live="polite"></p>
-</main>
-<script type="module">
-  import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { CARD_FEE_NOTE, formatUSD, lineAmount, orderLines, packageLine, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
-  import { chosenEstimate } from "/assets/portal/estimates-logic.js";
-  import { guardSection, mountNav, weddingParam } from "/assets/portal/nav.js";
-
-  document.getElementById("out").addEventListener("click", signOut);
-  const { sb, wedding, weddings, preview } = await requireWedding();
-  // A planner (or a couple at the wrong stage) is sent Home rather than shown an empty page.
-  if (!guardSection(wedding, "money", weddingParam({ wedding, weddings, preview }))) await new Promise(() => {});
-  mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "money" });
-  const msg = document.getElementById("msg");
-
-  const [eRes, pRes] = await Promise.all([
-    sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id),
-    sb.from("payments").select("*").eq("client_id", wedding.client_id),
-  ]);
-  if (eRes.error || pRes.error) {
-    msg.className = "msg error"; msg.textContent = "Your payments didn't load. Refresh to try again.";
-    throw eRes.error || pRes.error;
-  }
-
-  const chosen = chosenEstimate(eRes.data, wedding.chosen_estimate_id);
-  const total = chosen ? Number(chosen.total) : null;
-  document.getElementById("package").textContent = packageLine(chosen);
-
-  const lines = orderLines(pRes.data);
-  const box = document.getElementById("lines");
-  if (!lines.length) {
-    const p = document.createElement("p"); p.textContent = "Chris hasn't added any payments yet."; box.append(p);
-  }
-  for (const l of lines) {
-    const row = document.createElement("div"); row.className = "line" + (l.paid_on ? " paid" : "");
-    const what = document.createElement("div"); what.className = "what";
-    const t = document.createElement("div"); t.textContent = l.label;
-    const meta = document.createElement("div"); meta.className = "meta";
-    meta.textContent = l.paid_on ? `Paid ${shortDate(l.paid_on)}` : (l.due_date ? `Due ${shortDate(l.due_date)}` : "");
-    what.append(t, meta);
-    if (l.note) { const n = document.createElement("div"); n.className = "meta"; n.textContent = l.note; what.append(n); }
-    const amt = document.createElement("div"); amt.className = "amount";
-    const a = lineAmount(l, lines, total);
-    amt.textContent = a === null ? "Amount to come" : formatUSD(a);
-    row.append(what, amt);
-    const link = safeHttpsUrl(l.wave_url);
-    if (!l.paid_on && link && (a === null || a > 0)) {
-      const pay = document.createElement("a"); pay.className = "btn"; pay.textContent = "Pay on Wave";
-      pay.href = link; pay.target = "_blank"; pay.rel = "noopener noreferrer";
-      row.append(pay);
-    }
-    box.append(row);
-  }
-  document.getElementById("fee").textContent = CARD_FEE_NOTE;
-</script>
-</body>
+<body><p><a href="/booking">Go to your Booking page</a></p></body>
 </html>

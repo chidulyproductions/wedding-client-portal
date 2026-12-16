@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Booking · Chi Duly Productions</title>
+  <meta name="robots" content="noindex">
+  <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital@0;1&family=Raleway:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/portal/portal.css">
+  <link rel="stylesheet" href="/assets/portal/nav.css">
+  <link rel="stylesheet" href="/assets/portal/booking.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+</head>
+<body>
+<main>
+  <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
+  <h1>Booking</h1>
+  <p class="sub" id="intro"></p>
+  <div id="lead"></div>
+  <section class="section addon" id="addon" hidden>
+    <h2>Want to add something?</h2>
+    <p class="meta">Uplights, a second ceremony speaker, more hours… tell Chris what you'd like added and he'll update your package.</p>
+    <textarea id="addonText" maxlength="1000" aria-label="What you'd like added"></textarea>
+    <p class="meta" id="addonStatus"></p>
+    <button class="btn" id="addonSend">Send to Chris</button>
+  </section>
+  <section class="section" id="contract" hidden><h2>Your contract</h2><div id="contractBody"></div></section>
+  <section class="section" id="money" hidden><h2 id="moneyTitle">Payments</h2><div id="lines"></div><p class="fee" id="fee"></p></section>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+</main>
+<script type="module">
+  import { requireWedding, signOut } from "/assets/portal/session.js";
+  import { SUPABASE_URL } from "/assets/portal/config.js";
+  import { CARD_FEE_NOTE, formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
+  import { canChoose, chosenEstimate, lineItems, visibleEstimates } from "/assets/portal/estimates-logic.js";
+  import { addonStatusLine, bookingPhase, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
+  import { contractBlocks, sha256Hex } from "/assets/contract/render.js";
+  import { signaturePad } from "/assets/portal/signature-pad.js";
+  import { guardSection, mountNav, weddingParam } from "/assets/portal/nav.js";
+
+  document.getElementById("out").addEventListener("click", signOut);
+  const { sb, session, wedding, weddings, preview } = await requireWedding();
+  if (!guardSection(wedding, "booking", weddingParam({ wedding, weddings, preview }))) await new Promise(() => {});
+  mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "booking" });
+
+  const msg = document.getElementById("msg");
+  const say = (text, isError = false) => { msg.textContent = text; msg.className = "msg" + (isError ? " error" : ""); };
+  const h = (tag, props = {}, ...kids) => { const n = document.createElement(tag); Object.assign(n, props); n.append(...kids.filter(Boolean)); return n; };
+  const freshToken = async () => (await sb.auth.getSession()).data.session?.access_token || session.access_token;
+
+  const [eRes, pRes, cRes, aRes] = await Promise.all([
+    sb.from("estimates").select("*").eq("client_id", wedding.client_id),
+    sb.from("payments").select("*").eq("client_id", wedding.client_id),
+    sb.rpc("my_contract", { p_client_id: wedding.client_id }),
+    sb.from("addon_requests").select("*").eq("client_id", wedding.client_id).maybeSingle(),
+  ]);
+  if (eRes.error || pRes.error || cRes.error) {
+    // Without payments we can't tell which layout is right, so say so rather than guess.
+    say("Your booking didn't load. Refresh to try again.", true);
+    throw eRes.error || pRes.error || cRes.error;
+  }
+  const estimates = eRes.data, payments = pRes.data;
+  const contract = (cRes.data || [])[0] || null;
+  const chosen = chosenEstimate(estimates, wedding.chosen_estimate_id);
+  const total = chosen ? Number(chosen.total) : null;
+  const phase = bookingPhase(payments);
+
+  async function openPdf(path) {
+    const win = window.open("", "_blank");  // inside the click, so popup blockers allow it
+    const { data, error } = await sb.storage.from("client-docs").createSignedUrl(path, 600);
+    if (error || !data?.signedUrl) { if (win) win.close(); return say("Couldn't open the PDF, try again.", true); }
+    if (win) { win.opener = null; win.location.href = data.signedUrl; } else location.href = data.signedUrl;
+  }
+  const pdfButton = (path, text = "View PDF") => path
+    ? h("button", { className: "btn-quiet", textContent: text, onclick: () => openPdf(path) }) : null;
+
+  function itemList(e) {
+    const { items, discounts, subtotal } = lineItems(e);
+    if (!items.length) return null;
+    const ul = h("ul", { className: "items" });
+    const li = (name, amount, cls = "", detail = "") => {
+      const row = h("div", { className: "row" }, h("span", { textContent: name }), h("span", { className: "amt", textContent: amount }));
+      ul.append(h("li", { className: cls }, row, detail ? h("div", { className: "detail", textContent: detail }) : null));
+    };
+    for (const i of items) li(i.name, formatUSD(i.amount), "", [i.qty !== 1 ? `${i.qty} × ${formatUSD(i.unitPrice)}` : "", i.description].filter(Boolean).join("\n"));
+    if (discounts.length) {
+      li("Subtotal", formatUSD(subtotal), "sum");
+      for (const d of discounts) li(d.name[0].toUpperCase() + d.name.slice(1), "−" + formatUSD(d.amount), "sum");
+    }
+    return ul;
+  }
+
+  // ── The lead card ──
+  const lead = document.getElementById("lead");
+  const intro = document.getElementById("intro");
+  if (phase === "estimate") {
+    const choosing = canChoose(wedding.stage) && !preview;
+    let showAll = canChoose(wedding.stage) && !chosen;
+    const draw = () => {
+      lead.replaceChildren();
+      // Booked without a pick (Chris hasn't recorded one): show every package rather than an empty card.
+      const shown = showAll || !chosen ? visibleEstimates(estimates, "quoted", null) : [chosen];
+      intro.textContent = !estimates.length ? "Chris hasn't added your estimate yet."
+        : showAll ? "Compare the packages and choose the one you want."
+        : chosen ? "Your package." : "Chris will confirm which package you're booked on.";
+      const grid = h("div", { className: "packages" });
+      for (const e of shown) {
+        const isPick = chosen && e.id === chosen.id;
+        const actions = h("div", { className: "actions" }, pdfButton(e.pdf_path));
+        if (showAll && choosing && !isPick) {
+          actions.append(h("button", { className: "btn", textContent: "Choose this package", onclick: async (ev) => {
+            ev.target.disabled = true; say("Saving your choice…");
+            const { error } = await sb.rpc("choose_estimate", { p_estimate_id: e.id });
+            if (error) { ev.target.disabled = false; return say(error.message || "Couldn't save your choice, try again.", true); }
+            fetch(`${SUPABASE_URL}/functions/v1/notify-pick`, { method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + await freshToken() },
+              body: JSON.stringify({ clientId: wedding.client_id }) })
+              .catch((err) => console.log("notify-pick failed:", err)).finally(() => location.reload());
+          } }));
+        }
+        grid.append(h("div", { className: "package" + (isPick ? " chosen" : "") },
+          h("h2", { textContent: e.label }), itemList(e),
+          h("div", { className: "total", textContent: formatUSD(e.total) }),
+          h("div", { className: "meta", textContent: `Deposit ${formatUSD(e.deposit)}` }), actions));
+      }
+      lead.append(grid);
+      if (chosen && canChoose(wedding.stage) && !preview && estimates.length > 1) {
+        lead.append(h("button", { className: "btn-quiet", textContent: showAll ? "Show only my package" : "Change package",
+          onclick: () => { showAll = !showAll; draw(); } }));
+      }
+    };
+    draw();
+  } else {
+    intro.textContent = "Your invoice.";
+    const paid = payments.filter((l) => l.paid_on).reduce((s, l) => s + Number(lineAmount(l, payments, total) || 0), 0);
+    const open = orderLines(payments).find((l) => !l.paid_on);
+    const openAmt = open ? lineAmount(open, payments, total) : null;
+    const pay = open && safeHttpsUrl(open.wave_url) && !preview && (openAmt === null || openAmt > 0)
+      ? h("a", { className: "btn", textContent: "Pay on Wave", href: safeHttpsUrl(open.wave_url), target: "_blank", rel: "noopener noreferrer" }) : null;
+    lead.append(h("div", { className: "lead" },
+      h("h2", { textContent: chosen?.wave_kind === "invoice" && chosen.wave_number ? `Invoice #${chosen.wave_number}` : (chosen?.label || "Your package") }),
+      chosen ? itemList(chosen) : null,
+      h("div", { className: "total", textContent: chosen ? formatUSD(chosen.total) : "" }),
+      h("div", { className: "meta", textContent: `Paid so far ${formatUSD(paid)}` }),
+      open ? h("div", { className: "meta", textContent: `${open.label} ${openAmt === null ? "amount to come" : formatUSD(openAmt)}${open.due_date ? ` due ${shortDate(open.due_date)}` : ""}` }) : h("div", { className: "meta", textContent: "Paid in full. Thank you!" }),
+      h("div", { className: "actions" }, pay, pdfButton(chosen?.pdf_path))));
+  }
+
+  // ── Add-ons (both layouts) ──
+  if (!preview) {
+    const box = document.getElementById("addon"); box.hidden = false;
+    const text = document.getElementById("addonText"), status = document.getElementById("addonStatus"), send = document.getElementById("addonSend");
+    let row = aRes.data || null;
+    text.value = row?.body || "";
+    status.textContent = addonStatusLine(row);
+    send.addEventListener("click", async () => {
+      send.disabled = true; status.textContent = "Sending…";
+      const { error } = await sb.rpc("save_addon_request", { p_client_id: wedding.client_id, p_body: text.value });
+      send.disabled = false;
+      if (error) { status.textContent = error.message || "Didn't send. Try again."; status.classList.add("error"); return; }
+      status.classList.remove("error");
+      const { data } = await sb.from("addon_requests").select("*").eq("client_id", wedding.client_id).maybeSingle();
+      row = data; status.textContent = addonStatusLine(row) || "Sent to Chris.";
+      fetch(`${SUPABASE_URL}/functions/v1/notify-addon`, { method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + await freshToken() },
+        body: JSON.stringify({ clientId: wedding.client_id }) }).catch((err) => console.log("notify-addon failed:", err));
+    });
+  }
+
+  // ── Contract ──
+  const cBox = document.getElementById("contract"), cBody = document.getElementById("contractBody");
+  cBox.hidden = false;
+  if (!contract) {
+    cBody.append(h("p", { className: "waiting", textContent: "Chris will add your contract here." }));
+  } else {
+    const signers = contract.signers || [];
+    if (signers.length) {
+      const s = signers[0];
+      const who = signers.map((x) => x.name).join(" and ");
+      cBody.append(h("div", { className: "signed-line" },
+        h("span", { textContent: `Signed ${shortDate(pacificDay(s.signed_at))} by ${who}` }),
+        pdfButton(contract.signed_pdf_path, "Download signed contract")));
+    }
+    const locked = !!wedding.locked;
+    const canSign = !preview && !locked && contract.source === "issued" && !contract.i_signed && !contract.has_upload;
+    if (locked && contract.status === "issued" && !preview) {
+      cBody.append(h("p", { className: "waiting", textContent: "Your booking is locked. Ask Chris before signing." }));
+    }
+    // The text shows while there's something to sign, and whenever no signed PDF
+    // exists yet (if building it failed, the couple can still read what they signed).
+    if (contract.body && (contract.status === "issued" || canSign || !contract.signed_pdf_path)) {
+      const textBox = h("div", { className: "contract-text" });
+      for (const b of contractBlocks(contract.body)) {
+        if (b.type === "title") textBox.append(h("h3", { className: "title", textContent: b.text }));
+        else if (b.type === "h") textBox.append(h("h3", { textContent: b.text }));
+        else if (b.type === "li") textBox.append(h("li", { textContent: b.text }));
+        else textBox.append(h("p", { textContent: b.text }));
+      }
+      cBody.append(textBox);
+    }
+    if (canSign) {
+      const name = h("input", { type: "text", maxLength: 120, placeholder: "Your full legal name", autocomplete: "name" });
+      const canvas = h("canvas", { ariaLabel: "Draw your signature" });
+      const consent = h("input", { type: "checkbox" });
+      const signBtn = h("button", { className: "btn", textContent: "Sign" });
+      const clear = h("button", { className: "btn-quiet", textContent: "Clear", type: "button" });
+      const form = h("div", { className: "sign" },
+        h("label", { textContent: "Full legal name" }), name,
+        h("label", { textContent: "Signature" }), canvas, clear,
+        h("label", { className: "check" }, consent, h("span", { textContent: "I agree to sign this contract electronically." })),
+        signBtn);
+      cBody.append(form);
+      const pad = signaturePad(canvas);
+      clear.addEventListener("click", () => pad.clear());
+
+      async function submit(fd) {
+        fd.set("contractId", contract.contract_id);
+        // The fingerprint of the exact text shown above, so a reissue can't be signed blind.
+        fd.set("sha256", await sha256Hex(contract.body ?? ""));
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/contract-sign`, {
+          method: "POST", headers: { Authorization: "Bearer " + await freshToken() }, body: fd });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          // A timeout can come after the signature was saved: check before saying it failed.
+          const again = await sb.rpc("my_contract", { p_client_id: wedding.client_id });
+          const now = (again.data || [])[0];
+          if (now && now.contract_id === contract.contract_id && (now.i_signed || now.has_upload)) { location.reload(); return true; }
+          say(out.error || "Your signature didn't save. Try again.", true); return false;
+        }
+        location.reload(); return true;
+      }
+      signBtn.addEventListener("click", async () => {
+        if (name.value.trim().length < 2) return say("Type your full legal name.", true);
+        if (pad.isEmpty()) return say("Draw your signature in the box.", true);
+        if (!consent.checked) return say("Tick the box to agree to sign electronically.", true);
+        signBtn.disabled = true; say("Signing…");
+        const fd = new FormData();
+        fd.set("mode", "draw"); fd.set("typedName", name.value); fd.set("consent", "yes");
+        fd.set("signature", new File([await pad.toBlob()], "signature.png", { type: "image/png" }));
+        if (!(await submit(fd))) signBtn.disabled = false;  // name and drawing stay, nothing to redo
+      });
+
+      if (!(contract.signers || []).length) {
+        const file = h("input", { type: "file", accept: "application/pdf" });
+        const up = h("button", { className: "btn-quiet", textContent: "Upload signed copy" });
+        cBody.append(h("details", {}, h("summary", { textContent: "Prefer paper? Download the contract, sign it, and upload it here." }),
+          h("p", {}, pdfButton(contract.unsigned_pdf_path, "Download the contract")), file, up));
+        up.addEventListener("click", async () => {
+          const f = file.files?.[0];
+          if (!f) return say("Choose the signed PDF first.", true);
+          if (f.size > 10 * 1024 * 1024) return say("Choose a PDF under 10 MB.", true);
+          up.disabled = true; say("Uploading…");
+          const fd = new FormData(); fd.set("mode", "upload"); fd.set("file", f);
+          if (!(await submit(fd))) up.disabled = false;
+        });
+      }
+    }
+  }
+
+  // ── Payments ──
+  const mBox = document.getElementById("money"), linesBox = document.getElementById("lines");
+  const lines = orderLines(payments);
+  const blockDeposit = phase === "estimate" && depositWaitsForContract(contract);
+  const shownLines = phase === "estimate" ? lines.filter((x) => x.kind === "deposit") : lines;
+  if (shownLines.length) {
+    mBox.hidden = false;
+    document.getElementById("moneyTitle").textContent = phase === "estimate" ? "Deposit" : "Payments";
+    for (const l of shownLines) {
+      const a = lineAmount(l, lines, total);
+      const row = h("div", { className: "line" + (l.paid_on ? " paid" : "") },
+        h("div", { className: "what" }, h("div", { textContent: l.label }),
+          h("div", { className: "meta", textContent: l.paid_on ? `Paid ${shortDate(l.paid_on)}` : (l.due_date ? `Due ${shortDate(l.due_date)}` : "") }),
+          l.note ? h("div", { className: "meta", textContent: l.note }) : null),
+        h("div", { className: "amount", textContent: a === null ? "Amount to come" : formatUSD(a) }));
+      const link = safeHttpsUrl(l.wave_url);
+      if (!l.paid_on && !preview) {
+        if (l.kind === "deposit" && blockDeposit) row.append(h("div", { className: "waiting", textContent: "Sign your contract first, then pay your deposit here." }));
+        else if (link && (a === null || a > 0)) row.append(h("a", { className: "btn", textContent: "Pay on Wave", href: link, target: "_blank", rel: "noopener noreferrer" }));
+      }
+      linesBox.append(row);
+    }
+    document.getElementById("fee").textContent = CARD_FEE_NOTE;
+  }
+  // Estimate layout order: estimate, add-on box, contract, deposit (the DOM order above).
+  // Invoice layout order: invoice, add-on box, payments, contract.
+  if (phase === "invoice") cBox.before(mBox);
+</script>
+</body>
+</html>

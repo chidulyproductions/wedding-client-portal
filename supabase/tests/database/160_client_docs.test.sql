@@ -44,7 +44,7 @@ select lives_ok($$ insert into storage.objects (bucket_id, name) values ('client
   'admin uploads');
 reset role;
 
-select is((select allowed_mime_types from storage.buckets where id = 'client-docs'), array['application/pdf'], 'PDFs only');
+select is((select allowed_mime_types from storage.buckets where id = 'client-docs'), array['application/pdf', 'image/png'], 'PDFs, plus PNG signature images (booking migration)');
 
 update public.clients set stage = 'closed' where id = '00000000-0000-0000-0000-0000000000c1';
 set local role authenticated;

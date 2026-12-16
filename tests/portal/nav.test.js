@@ -4,13 +4,13 @@ import { guardTarget, homeUrl, navFor, navItems, sectionAllowed, weddingParam } 
 const music = { name: "Mike & Clare", date: "2027-07-19" };
 const labels = (items) => items.map((i) => i.label);
 
-Deno.test("quoted: Home, Estimates, Payments only", () => {
-  assertEquals(labels(navItems({ stage: "quoted", current: "home", music })), ["Home", "Estimates", "Payments"]);
+Deno.test("quoted: Home and Booking only", () => {
+  assertEquals(labels(navItems({ stage: "quoted", current: "home", music })), ["Home", "Booking"]);
 });
 
-Deno.test("booked: all six, in order", () => {
+Deno.test("booked: all five, in order", () => {
   assertEquals(labels(navItems({ stage: "booked", current: "home", music })),
-    ["Home", "Estimates", "Payments", "To-dos", "Music", "Setup"]);
+    ["Home", "Booking", "To-dos", "Music", "Setup"]);
 });
 
 Deno.test("closed or unknown stage: Home only", () => {
@@ -20,22 +20,22 @@ Deno.test("closed or unknown stage: Home only", () => {
 });
 
 Deno.test("marks only the current page", () => {
-  const items = navItems({ stage: "booked", current: "money", music });
-  assertEquals(items.filter((i) => i.current).map((i) => i.label), ["Payments"]);
+  const items = navItems({ stage: "booked", current: "booking", music });
+  assertEquals(items.filter((i) => i.current).map((i) => i.label), ["Booking"]);
 });
 
 Deno.test("single wedding: plain addresses", () => {
   const items = navItems({ stage: "booked", current: "home", music });
   assertEquals(items.map((i) => i.href), [
-    "/home", "/estimates", "/money", "/todos",
+    "/home", "/booking", "/todos",
     "/music?name=Mike%20%26%20Clare&date=2027-07-19", "/setup",
   ]);
 });
 
 Deno.test("several weddings: every portal page keeps the chosen wedding", () => {
   const items = navItems({ stage: "booked", current: "home", weddingId: "abc-123", music });
-  assertEquals(items.slice(0, 4).map((i) => i.href),
-    ["/home?w=abc-123", "/estimates?w=abc-123", "/money?w=abc-123", "/todos?w=abc-123"]);
+  assertEquals(items.slice(0, 3).map((i) => i.href),
+    ["/home?w=abc-123", "/booking?w=abc-123", "/todos?w=abc-123"]);
 });
 
 Deno.test("wedding id is encoded, not pasted raw", () => {
@@ -44,9 +44,9 @@ Deno.test("wedding id is encoded, not pasted raw", () => {
 });
 
 Deno.test("booked but no name or date: no Music link rather than a broken one", () => {
-  assertEquals(labels(navItems({ stage: "booked", current: "home" })), ["Home", "Estimates", "Payments", "To-dos", "Setup"]);
+  assertEquals(labels(navItems({ stage: "booked", current: "home" })), ["Home", "Booking", "To-dos", "Setup"]);
   assertEquals(labels(navItems({ stage: "booked", current: "home", music: { name: "X" } })),
-    ["Home", "Estimates", "Payments", "To-dos", "Setup"]);
+    ["Home", "Booking", "To-dos", "Setup"]);
 });
 
 const base = { client_id: "c1", stage: "booked", name: "Ana & Bo", wedding_date: "2027-05-15" };
@@ -54,7 +54,7 @@ const base = { client_id: "c1", stage: "booked", name: "Ana & Bo", wedding_date:
 Deno.test("navFor: one wedding, no ?w=, music from the wedding's own name and date", () => {
   const items = navFor({ wedding: base, weddings: [base], current: "music" });
   assertEquals(items.map((i) => i.href), [
-    "/home", "/estimates", "/money", "/todos", "/music?name=Ana%20%26%20Bo&date=2027-05-15", "/setup",
+    "/home", "/booking", "/todos", "/music?name=Ana%20%26%20Bo&date=2027-05-15", "/setup",
   ]);
   assertEquals(items.find((i) => i.current).label, "Music");
 });
@@ -65,9 +65,9 @@ Deno.test("navFor: several weddings carry the current one's id", () => {
   assertEquals(home.href, "/home?w=c1");
 });
 
-Deno.test("navFor: quoted wedding stays at three links", () => {
+Deno.test("navFor: quoted wedding stays at two links", () => {
   const q = { ...base, stage: "quoted" };
-  assertEquals(labels(navFor({ wedding: q, weddings: [q], current: "money" })), ["Home", "Estimates", "Payments"]);
+  assertEquals(labels(navFor({ wedding: q, weddings: [q], current: "booking" })), ["Home", "Booking"]);
 });
 
 Deno.test("preview: links carry ?w= even for a single wedding", () => {
@@ -100,21 +100,23 @@ Deno.test("navFor reads the role from the wedding row", () => {
 
 Deno.test("sectionAllowed: pages a planner may not open", () => {
   const planner = { stage: "booked", role: "planner" };
-  for (const key of ["estimates", "money", "todos", "music"]) assertEquals(sectionAllowed(planner, key), false, key);
+  for (const key of ["booking", "todos", "music"]) assertEquals(sectionAllowed(planner, key), false, key);
   assertEquals(sectionAllowed(planner, "setup"), true);
   assertEquals(sectionAllowed(planner, "home"), true);
   assertEquals(sectionAllowed({ stage: "quoted", role: "couple" }, "setup"), false);
   assertEquals(sectionAllowed({ stage: "booked" }, "setup"), true, "no role means couple (preview rows)");
-  assertEquals(sectionAllowed({ stage: "quoted", role: "couple" }, "money"), true);
+  assertEquals(sectionAllowed({ stage: "quoted", role: "couple" }, "booking"), true);
+  assertEquals(sectionAllowed({ stage: "booked", role: "couple" }, "estimates"), false, "old key gone");
+  assertEquals(sectionAllowed({ stage: "booked", role: "couple" }, "money"), false, "old key gone");
 });
 
 Deno.test("guardTarget: who gets sent Home from a section, and where", () => {
   const planner = { stage: "booked", role: "planner" };
-  assertEquals(guardTarget(planner, "estimates"), "/home");
-  assertEquals(guardTarget(planner, "estimates", "c 1"), "/home?w=c%201");
+  assertEquals(guardTarget(planner, "booking"), "/home");
+  assertEquals(guardTarget(planner, "booking", "c 1"), "/home?w=c%201");
   assertEquals(guardTarget(planner, "setup"), null);
   assertEquals(guardTarget({ stage: "quoted", role: "couple" }, "todos"), "/home");
   assertEquals(guardTarget({ stage: "booked", role: "couple" }, "todos"), null);
-  assertEquals(guardTarget({ stage: "booked", role: "boss" }, "money"), "/home", "an unknown role gets Home only");
+  assertEquals(guardTarget({ stage: "booked", role: "boss" }, "booking"), "/home", "an unknown role gets Home only");
   assertEquals(homeUrl(), "/home");
 });
