@@ -13,6 +13,6 @@ node scripts/check-dist.js
 # Database tests need `supabase start` (Docker, via Colima) first.
 supabase test db
 
-deno test --allow-read tests/portal/ supabase/functions/
+deno test --allow-read --allow-net tests/portal/ supabase/functions/
 
 node --test tests/*.test.js
