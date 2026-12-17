@@ -105,6 +105,9 @@ Its blanks split into two groups:
   due (days before); damage payment due (days); cancellation tiers (the two day thresholds and the
   middle tier's %); reschedule window (months); force-majeure window (months). **No defaults are
   invented:** Issue is refused until Chris has filled every one.
+  *Changed 2026-12-16 (template `wedding-2026-v2`, Chris's call):* the load-in, extra-labor and
+  music-due terms are dropped, and cancellation is a full-refund window after signing (days), then the
+  middle %, then 100% inside the day threshold. v1 rows keep their columns, now nullable.
 - **Per-wedding fields, pre-filled in admin and editable before Issue:**
 
 | Field | Pre-filled from |

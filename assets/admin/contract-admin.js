@@ -1,7 +1,7 @@
 // Admin: the add-on note, standard contract terms (once, versioned), and each
 // wedding's contract (fields, preview, issue, reissue, rebuild, paper copy).
 // Every database value is rendered with textContent via el().
-import { CURRENT_TEMPLATE, FIELDS, MissingFieldsError, TEMPLATES, TERM_FIELDS, contractFieldDefaults, renderContract } from "/assets/contract/render.js";
+import { CURRENT_TEMPLATE, FIELDS, MissingFieldsError, TEMPLATES, contractFieldDefaults, renderContract, termFieldsFor, termsProblem } from "/assets/contract/render.js";
 import { signaturePad } from "/assets/portal/signature-pad.js";
 
 export function contractSections({ sb, el, note, client, clientId, estimates, refresh }) {
@@ -59,18 +59,17 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
   // ── Standard terms (shared by every wedding; saving adds a new version) ──
   function drawTerms(terms) {
     const inputs = {};
-    const rows = TERM_FIELDS.map((f) => {
+    const termFields = termFieldsFor(TEMPLATES[CURRENT_TEMPLATE]);  // only what the current contract uses
+    const rows = termFields.map((f) => {
       inputs[f.key] = el("input", { type: f.kind === "text" ? "text" : "number", step: "any", value: terms?.[f.key] ?? "" });
       return el("label", { textContent: f.label, style: "display:block;margin:8px 0" }, el("br"), inputs[f.key]);
     });
     const canvas = el("canvas", { style: "width:320px;height:100px;border:1px dashed #999;background:#fff" });
     const save = btn("Save terms (new version)", async () => {
-      const row = {};
-      for (const f of TERM_FIELDS) {
-        const v = inputs[f.key].value.trim();
-        if (!v) return say(`Fill in: ${f.label}`, true);
-        row[f.key] = f.kind === "text" ? v : Number(v);
-      }
+      const raw = Object.fromEntries(termFields.map((f) => [f.key, inputs[f.key].value.trim()]));
+      const problem = termsProblem(TEMPLATES[CURRENT_TEMPLATE], raw);
+      if (problem) return say(problem, true);
+      const row = Object.fromEntries(termFields.map((f) => [f.key, f.kind === "text" ? raw[f.key] : Number(raw[f.key])]));
       row.artist_signature_path = terms?.artist_signature_path ?? null;
       if (!pad.isEmpty()) {
         const path = `_artist/signature-${crypto.randomUUID()}.png`;

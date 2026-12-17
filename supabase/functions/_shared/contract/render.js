@@ -3,9 +3,10 @@
 // file, so every copy shows the same words. scripts/build.sh copies it into the
 // site's assets, under contract/.
 import { TEMPLATE_2026_V1 } from "./template-2026-v1.js";
+import { TEMPLATE_2026_V2 } from "./template-2026-v2.js";
 
-export const TEMPLATES = { [TEMPLATE_2026_V1.version]: TEMPLATE_2026_V1 };
-export const CURRENT_TEMPLATE = TEMPLATE_2026_V1.version;
+export const TEMPLATES = { [TEMPLATE_2026_V1.version]: TEMPLATE_2026_V1, [TEMPLATE_2026_V2.version]: TEMPLATE_2026_V2 };
+export const CURRENT_TEMPLATE = TEMPLATE_2026_V2.version;
 
 export const FIELDS = [
   { key: "contract_date", label: "Contract date (set on Issue)" },
@@ -36,12 +37,48 @@ export const TERM_FIELDS = [
   { key: "timeline_due_days", label: "Final timeline due (days before)", kind: "int" },
   { key: "damage_due_days", label: "Damage payment due (days after invoice)", kind: "int" },
   { key: "cancel_free_days", label: "Cancel: nothing more owed at this many days or more", kind: "int" },
-  { key: "cancel_full_days", label: "Cancel: 100% owed at fewer than this many days", kind: "int" },
+  { key: "cancel_refund_days", label: "Cancel: full refund within this many days of signing", kind: "int" },
+  { key: "cancel_full_days", label: "Cancel: 100% owed at fewer than this many days before the event", kind: "int" },
   { key: "cancel_mid_pct", label: "Cancel: % owed in between", kind: "pct" },
   { key: "reschedule_months", label: "Reschedule window (months)", kind: "int" },
   { key: "force_majeure_months", label: "Force majeure window (months)", kind: "int" },
   { key: "artist_name", label: "Your printed name (Artist block)", kind: "text" },
 ];
+
+// v1 named no list of its own: it uses the original twelve.
+const V1_TERMS = ["late_fee_pct", "load_in_hours", "extra_labor_rate", "music_due_days", "timeline_due_days", "damage_due_days",
+  "cancel_free_days", "cancel_full_days", "cancel_mid_pct", "reschedule_months", "force_majeure_months", "artist_name"];
+
+// The terms a template uses, in the order the admin form shows them.
+export function termFieldsFor(template) {
+  const keys = template?.terms ?? V1_TERMS;
+  return keys.map((k) => TERM_FIELDS.find((f) => f.key === k));
+}
+
+// A plain-words reason a set of terms can't be saved, or null when it's fine.
+// Mirrors the database checks so Chris never sees a raw constraint name.
+export function termsProblem(template, terms) {
+  for (const f of termFieldsFor(template)) {
+    const v = terms?.[f.key];
+    if (v === null || v === undefined || String(v).trim() === "") return `Fill in: ${f.label}`;
+    if (f.kind === "text") {
+      const len = String(v).trim().length;
+      if (len < 2 || len > 120) return `${f.label}: 2 to 120 characters.`;
+      continue;
+    }
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) return `${f.label}: enter a number, 0 or more.`;
+    if (f.kind === "int" && !Number.isInteger(n)) return `${f.label}: a whole number, please.`;
+    if (f.kind === "pct" && n > 100) return `${f.label}: between 0 and 100.`;
+    if (["cancel_refund_days", "cancel_full_days", "cancel_free_days", "damage_due_days", "reschedule_months", "force_majeure_months"].includes(f.key) && n === 0) {
+      return `${f.label}: more than 0.`;
+    }
+  }
+  if (termFieldsFor(template).some((f) => f.key === "cancel_free_days") && Number(terms.cancel_full_days) >= Number(terms.cancel_free_days)) {
+    return "The 100%-owed number must be smaller than the nothing-more-owed number.";
+  }
+  return null;
+}
 
 export class MissingFieldsError extends Error {
   constructor(keys) {
@@ -68,7 +105,7 @@ export function renderContract(template, fields, terms) {
     if (blank(v)) { if (!f.optional) missing.push(f.key); values[f.key] = ""; }
     else values[f.key] = String(v).trim();
   }
-  for (const f of TERM_FIELDS) {
+  for (const f of termFieldsFor(template)) {
     const v = terms?.[f.key];
     if (blank(v)) missing.push(f.key);
     else values[f.key] = termText(f, v);
