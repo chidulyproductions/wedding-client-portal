@@ -97,6 +97,7 @@ Deno.test("v2 fills every blank from its own terms, without the removed ones", (
   assert(body.includes("• Fewer than 31 days before the event: Purchaser owes 100% of the total fee."));
   assert(body.includes("The deposit is non-refundable, except as stated in the Cancellation by Purchaser section."));
   assert(body.includes("new date is within 12 months"));
+  assert(!/load-in/i.test(body), "load-in is gone everywhere");
 });
 Deno.test("v2 asks only for its own terms", () => {
   assertEquals(termFieldsFor(V2).map((f) => f.key), ["late_fee_pct", "timeline_due_days", "damage_due_days", "cancel_refund_days",
@@ -119,6 +120,7 @@ Deno.test("termsProblem explains a bad entry in plain words", () => {
   assert(termsProblem(V2, { ...termsV2, cancel_refund_days: 0 })?.includes("more than 0"));
   assert(termsProblem(V2, { ...termsV2, timeline_due_days: 2.5 })?.includes("whole number"));
   assert(termsProblem(V2, { ...termsV2, late_fee_pct: "" })?.includes("Fill in"));
+  assert(termsProblem(V2, { ...termsV2, artist_name: "x".repeat(121) })?.includes("2 to 120"));
   // v1's rule that produced the raw database error Chris saw.
   const v1Terms = { ...terms, cancel_free_days: 30, cancel_full_days: 31 };
   assert(termsProblem(T, v1Terms)?.includes("smaller"));

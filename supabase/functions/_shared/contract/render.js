@@ -62,7 +62,8 @@ export function termsProblem(template, terms) {
     const v = terms?.[f.key];
     if (v === null || v === undefined || String(v).trim() === "") return `Fill in: ${f.label}`;
     if (f.kind === "text") {
-      if (String(v).trim().length < 2) return `${f.label}: at least 2 characters.`;
+      const len = String(v).trim().length;
+      if (len < 2 || len > 120) return `${f.label}: 2 to 120 characters.`;
       continue;
     }
     const n = Number(v);

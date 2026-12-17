@@ -49,7 +49,7 @@ Artist performs during the window written above. If the window is not final at s
 • Deposit: A 50% deposit secures the date. Upon receipt and clearance of the deposit, Artist confirms the booking and reserves the date. The deposit is non-refundable, except as stated in the Cancellation by Purchaser section.
 • Final balance: The remaining 50% is due 7 days before the event.
 • Card fees: Card processing fees (2.9% + $0.60 for Visa, Mastercard and Discover; 3.4% + $0.60 for American Express, or Wave’s then-current rates) are not charged at checkout. Fees on any card payment, including the deposit, are added to the final balance invoice, which is due 7 days before the event.
-• Late payment: Amounts unpaid after the due date accrue a late fee of {{late_fee_pct}} per month. Artist may withhold services if the balance is not paid in full before load-in.
+• Late payment: Amounts unpaid after the due date accrue a late fee of {{late_fee_pct}} per month. Artist may withhold services if the balance is not paid in full before the performance window.
 
 ## 4. Travel, Lodging and Parking
 Travel costs and the driving fee are as stated in the Travel section above. If an overnight stay is needed, Purchaser provides or reimburses lodging as written there. Purchaser makes sure Artist has vehicle access and parking near the setup area.
