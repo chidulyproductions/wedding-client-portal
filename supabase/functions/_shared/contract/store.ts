@@ -4,8 +4,8 @@ import type { ServiceEnv } from "../admin.ts";
 import { buildContractPdf, type PdfSigner } from "./pdf.ts";
 
 export type Terms = {
-  version: number; late_fee_pct: number; load_in_hours: number; extra_labor_rate: number; music_due_days: number;
-  timeline_due_days: number; damage_due_days: number; cancel_free_days: number; cancel_full_days: number;
+  version: number; late_fee_pct: number; load_in_hours: number | null; extra_labor_rate: number | null; music_due_days: number | null;
+  timeline_due_days: number; damage_due_days: number; cancel_free_days: number | null; cancel_refund_days: number | null; cancel_full_days: number;
   cancel_mid_pct: number; reschedule_months: number; force_majeure_months: number; artist_name: string;
   artist_signature_path: string | null;
 };

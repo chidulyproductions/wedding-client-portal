@@ -1,7 +1,7 @@
 // contract-issue (admin only): issue a contract, rebuild a signed PDF, or
 // attach a paper-signed PDF. Design: docs/designs/booking-page.md.
 import { bearer } from "../_shared/admin.ts";
-import { CURRENT_TEMPLATE, MissingFieldsError, renderContract, sha256Hex, TEMPLATES } from "../_shared/contract/render.js";
+import { CURRENT_TEMPLATE, MissingFieldsError, renderContract, sha256Hex, TEMPLATES, termFieldsFor } from "../_shared/contract/render.js";
 import { buildContractPdf } from "../_shared/contract/pdf.ts";
 import { signedPdfBytes, type Store, type Terms } from "../_shared/contract/store.ts";
 
@@ -16,8 +16,8 @@ const json = (body: unknown, status = 200) =>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_PDF = 10 * 1024 * 1024;
 const isPdf = (b: Uint8Array) => new TextDecoder().decode(b.slice(0, 5)) === "%PDF-";
-const TERM_KEYS: (keyof Terms)[] = ["late_fee_pct", "load_in_hours", "extra_labor_rate", "music_due_days", "timeline_due_days",
-  "damage_due_days", "cancel_free_days", "cancel_full_days", "cancel_mid_pct", "reschedule_months", "force_majeure_months", "artist_name"];
+// The terms the current template needs; older ones it dropped may be empty.
+const TERM_KEYS = termFieldsFor(TEMPLATES[CURRENT_TEMPLATE]).map((f: { key: string }) => f.key) as (keyof Terms)[];
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });

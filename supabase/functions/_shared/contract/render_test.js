@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects, assertThrows, assert } from "jsr:@std/assert@1";
 import {
   contractBlocks, contractFieldDefaults, CURRENT_TEMPLATE, FIELDS, MissingFieldsError, renderContract, sha256Hex, TEMPLATES, TERM_FIELDS,
+  termFieldsFor, termsProblem,
 } from "./render.js";
 
 const terms = {
@@ -15,7 +16,8 @@ const fields = {
   guest_count: "120", wave_invoice_no: "123456", total_fee: "$4,000.00", travel_from: "N/A", travel_to: "N/A",
   travel_cap: "N/A", lodging: "N/A", supplied_music_due: "May 1, 2027",
 };
-const T = TEMPLATES[CURRENT_TEMPLATE];
+// These first tests pin the 2026 v1 wording; v2 has its own below.
+const T = TEMPLATES["wedding-2026-v1"];
 
 Deno.test("every blank is filled", () => {
   const body = renderContract(T, fields, terms);
@@ -70,4 +72,54 @@ Deno.test("blocks for the page", () => {
 });
 Deno.test("sha256Hex is stable", async () => {
   assertEquals(await sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
+// ── wedding-2026-v2 (Chris, 2026-12-16): load-in, extra labor and music-due terms
+// removed; cancellation is a refund window after signing, then a %, then 100%.
+const V2 = TEMPLATES["wedding-2026-v2"];
+const termsV2 = {
+  late_fee_pct: 2, timeline_due_days: 7, damage_due_days: 60, cancel_refund_days: 14, cancel_full_days: 31,
+  cancel_mid_pct: 50, reschedule_months: 12, force_majeure_months: 3, artist_name: "Chris D.",
+  load_in_hours: null, extra_labor_rate: null, music_due_days: null, cancel_free_days: null,
+};
+Deno.test("v2 is the current template", () => {
+  assertEquals(CURRENT_TEMPLATE, "wedding-2026-v2");
+});
+Deno.test("v2 fills every blank from its own terms, without the removed ones", () => {
+  const body = renderContract(V2, fields, termsV2);
+  assert(!body.includes("{{"), "no placeholder left");
+  assert(!body.includes("load-in starting"), "no load-in term");
+  assert(!body.includes("Extra labor"), "no labor rate");
+  assert(!body.includes("Music selections and do-not-play list are due"), "no music deadline");
+  assert(body.includes("• The final timeline is due 7 days before the event. Later changes are at Artist’s discretion."));
+  assert(body.includes("• Within 14 days of signing this contract, if the event is 31 or more days away: Artist refunds all amounts paid, including the deposit."));
+  assert(body.includes("• After that, 31 or more days before the event: Purchaser owes 50% of the total fee, with the deposit counted toward it."));
+  assert(body.includes("• Fewer than 31 days before the event: Purchaser owes 100% of the total fee."));
+  assert(body.includes("The deposit is non-refundable, except as stated in the Cancellation by Purchaser section."));
+  assert(body.includes("new date is within 12 months"));
+});
+Deno.test("v2 asks only for its own terms", () => {
+  assertEquals(termFieldsFor(V2).map((f) => f.key), ["late_fee_pct", "timeline_due_days", "damage_due_days", "cancel_refund_days",
+    "cancel_full_days", "cancel_mid_pct", "reschedule_months", "force_majeure_months", "artist_name"]);
+  const e = assertThrows(() => renderContract(V2, fields, { ...termsV2, cancel_refund_days: null }), MissingFieldsError);
+  assertEquals(e.keys, ["cancel_refund_days"]);
+});
+Deno.test("v1 still asks for all twelve of its terms", () => {
+  assertEquals(termFieldsFor(T).length, 12);
+});
+Deno.test("every template's placeholders are covered", () => {
+  for (const tpl of Object.values(TEMPLATES)) {
+    const keys = new Set([...FIELDS.map((f) => f.key), ...termFieldsFor(tpl).map((f) => f.key), "cancel_mid_to"]);
+    for (const m of tpl.text.matchAll(/\{\{(\w+)\??\}\}/g)) assert(keys.has(m[1]), `${tpl.version}: ${m[1]}`);
+  }
+});
+Deno.test("termsProblem explains a bad entry in plain words", () => {
+  assertEquals(termsProblem(V2, termsV2), null);
+  assert(termsProblem(V2, { ...termsV2, cancel_mid_pct: 150 })?.includes("between 0 and 100"));
+  assert(termsProblem(V2, { ...termsV2, cancel_refund_days: 0 })?.includes("more than 0"));
+  assert(termsProblem(V2, { ...termsV2, timeline_due_days: 2.5 })?.includes("whole number"));
+  assert(termsProblem(V2, { ...termsV2, late_fee_pct: "" })?.includes("Fill in"));
+  // v1's rule that produced the raw database error Chris saw.
+  const v1Terms = { ...terms, cancel_free_days: 30, cancel_full_days: 31 };
+  assert(termsProblem(T, v1Terms)?.includes("smaller"));
 });

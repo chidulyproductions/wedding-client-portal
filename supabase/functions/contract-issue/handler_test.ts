@@ -6,8 +6,9 @@ const CLIENT = "00000000-0000-0000-0000-0000000000c1";
 // A 1×1 PNG standing in for Chris's saved Artist signature.
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 const terms: Terms = {
-  version: 3, late_fee_pct: 1.5, load_in_hours: 2, extra_labor_rate: 75, music_due_days: 30, timeline_due_days: 14,
-  damage_due_days: 30, cancel_free_days: 180, cancel_full_days: 60, cancel_mid_pct: 50, reschedule_months: 12,
+  // v2 terms: the load-in, labor, music-due and free-days columns are left empty.
+  version: 3, late_fee_pct: 1.5, load_in_hours: null, extra_labor_rate: null, music_due_days: null, timeline_due_days: 14,
+  damage_due_days: 30, cancel_free_days: null, cancel_refund_days: 14, cancel_full_days: 31, cancel_mid_pct: 50, reschedule_months: 12,
   force_majeure_months: 12, artist_name: "Chris D.", artist_signature_path: "_artist/sig.png",
 };
 const fields = {
@@ -53,7 +54,8 @@ Deno.test("issue: renders, stores the PDF, calls admin_issue_contract", async ()
   const [fn, args] = calls.rpc[0];
   assertEquals(fn, "admin_issue_contract");
   assertEquals(args.p_terms_version, 3);
-  assertEquals(args.p_template_version, "wedding-2026-v1");
+  assertEquals(args.p_template_version, "wedding-2026-v2");
+  assert(String(args.p_body).includes("Within 14 days of signing this contract"), "v2 cancellation wording");
   assert(String(args.p_body).includes("dated December 15, 2026 by and between"), "contract date set by the server");
   assertEquals(String(args.p_sha).length, 64);
 });
@@ -71,6 +73,10 @@ Deno.test("issue: missing fields are named, nothing stored", async () => {
 });
 Deno.test("issue: no terms, no Artist signature, or its file is gone", async () => {
   assertEquals((await handle(post({ action: "issue", clientId: CLIENT, fields }), fake({ latestTerms: async () => null }).deps)).status, 400);
+  // Terms saved before v2 have no refund window: Chris must save them again.
+  const oldTerms = fake({ latestTerms: async () => ({ ...terms, cancel_refund_days: null }) });
+  assertEquals((await handle(post({ action: "issue", clientId: CLIENT, fields }), oldTerms.deps)).status, 400);
+  assertEquals(oldTerms.calls.uploads.length, 0);
   const noSig = fake({ latestTerms: async () => ({ ...terms, artist_signature_path: null }) });
   assertEquals((await handle(post({ action: "issue", clientId: CLIENT, fields }), noSig.deps)).status, 400);
   const gone = fake({ download: async () => null });

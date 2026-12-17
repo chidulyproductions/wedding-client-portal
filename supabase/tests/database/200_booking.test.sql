@@ -73,6 +73,13 @@ values (1.5, 2, 75, 30, 14, 30, 180, 60, 50, 12, 12, 'Chris D.', '_artist/sig.pn
 select throws_ok($$ insert into public.contract_terms (late_fee_pct, load_in_hours, extra_labor_rate, music_due_days, timeline_due_days,
   damage_due_days, cancel_free_days, cancel_full_days, cancel_mid_pct, reschedule_months, force_majeure_months, artist_name)
   values (1, 2, 0, 30, 14, 30, 60, 60, 50, 12, 12, 'Chris D.') $$, '23514', null, 'full-fee threshold must be below the free threshold');
+-- v2 terms: no load-in, labor, music-due or free-days values; a refund window instead.
+select lives_ok($$ insert into public.contract_terms (late_fee_pct, timeline_due_days, damage_due_days, cancel_refund_days,
+  cancel_full_days, cancel_mid_pct, reschedule_months, force_majeure_months, artist_name, artist_signature_path)
+  values (2, 7, 60, 14, 31, 50, 12, 3, 'Chris D.', '_artist/sig.png') $$, 'v2 terms save without the removed columns');
+select throws_ok($$ insert into public.contract_terms (late_fee_pct, timeline_due_days, damage_due_days, cancel_refund_days,
+  cancel_full_days, cancel_mid_pct, reschedule_months, force_majeure_months, artist_name)
+  values (2, 7, 60, 0, 31, 50, 12, 3, 'Chris D.') $$, '23514', null, 'refund window must be more than 0 days');
 
 select lives_ok($$ select public.admin_issue_contract('00000000-0000-0000-0000-0000000000c1', 'wedding-2026-v1',
   (select max(version) from public.contract_terms), '{}'::jsonb, 'Body one', 'sha-one', 'c1/contracts/one.pdf') $$, 'service issues a contract');
