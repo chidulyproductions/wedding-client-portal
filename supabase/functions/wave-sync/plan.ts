@@ -6,11 +6,15 @@
 //   with no row of its own takes over the wedding's chosen package if that
 //   package isn't already another invoice's, since an invoice is the booked
 //   version of the package the couple picked.
-// - The label, deposit and any due date Chris set by hand are kept. Total, line
-//   items and discounts always follow Wave.
+// - The label, deposit and any due date Chris set by hand are kept (except an
+//   unpaid balance's, below). Total, line items and discounts always follow Wave.
 // - Only an invoice writes payment lines, and only for the chosen package: one
 //   deposit line and one balance line, matched on wave_id ("<id>#deposit").
 //   Lines Chris typed in are taken over the first time, never duplicated.
+// - An unpaid balance is due 7 days before the wedding (contract section 3,
+//   Chris's call 2026-12-17), whatever Wave's due date says; a pull warns when
+//   Wave disagrees. A paid balance (by Wave or by hand) keeps its date. The
+//   database moves it too when the wedding is re-dated.
 import type { WaveDoc } from "./wave.ts";
 
 export type EstimateRow = {
@@ -21,7 +25,7 @@ export type PaymentRow = {
   id: string; kind: string; label: string; amount: number | null; due_date: string | null;
   paid_on: string | null; note: string | null; wave_url: string | null; wave_id: string | null; sort: number | null;
 };
-export type Existing = { chosenId: string | null; estimates: EstimateRow[]; payments: PaymentRow[] };
+export type Existing = { chosenId: string | null; estimates: EstimateRow[]; payments: PaymentRow[]; weddingDate?: string | null };
 export type LinePlan = { id: string | null; row: Record<string, unknown> };
 export type Plan = {
   estimate: { id: string | null; row: Record<string, unknown> };
@@ -35,6 +39,16 @@ export type Plan = {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const usd = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 const EPS = 0.005;
+export const BALANCE_DAYS_BEFORE = 7;
+
+// "2027-06-05" -> "2027-05-29". Calendar dates, worked in UTC so no time zone shifts them.
+export function balanceDue(weddingDate: string): string {
+  const d = new Date(`${weddingDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - BALANCE_DAYS_BEFORE);
+  return d.toISOString().slice(0, 10);
+}
+const longDate = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
 
 // "Wedding Music Estimate (PRO)" -> "Pro"; an invoice is the booked package.
 export function labelFor(doc: WaveDoc): string {
@@ -171,6 +185,11 @@ export function planSync(doc: WaveDoc, ex: Existing): Plan {
       // The payments after the one that completed the deposit; one payment for
       // everything counts for both lines.
       const afterDeposit = doc.payments.slice(depositIdx + 1).map((p) => p.method);
+      const contractDue = ex.weddingDate ? balanceDue(ex.weddingDate) : null;
+      const paidHere = fullyPaid || !!cur?.paid_on; // by Wave, or marked paid by hand
+      if (!paidHere && contractDue && doc.dueDate && doc.dueDate !== contractDue) {
+        warnings.push(`Wave's invoice is due ${longDate(doc.dueDate)}, but the contract makes the balance due ${longDate(contractDue)}. Change the due date in Wave so the couple sees one date.`);
+      }
       lines.push({ id: cur?.id ?? null, row: keepPaid(cur, {
         kind: "balance",
         ...(cur ? {} : { label: "Balance", sort: ++sort }),
@@ -178,7 +197,7 @@ export function planSync(doc: WaveDoc, ex: Existing): Plan {
         // page works it out from the package and the deposits.
         // A balance amount Chris typed (a card fee, say) stays until Wave shows it paid.
         amount: fullyPaid ? round2(doc.total - deposit) : cur?.amount ?? null,
-        due_date: cur?.due_date ?? doc.dueDate ?? null,
+        due_date: paidHere ? cur?.due_date ?? doc.dueDate ?? null : contractDue ?? cur?.due_date ?? doc.dueDate ?? null,
         paid_on: fullyPaid ? lastOn : null,
         note: fullyPaid
           ? joinMethods(afterDeposit.length ? afterDeposit : [doc.payments.at(-1)?.method ?? null])

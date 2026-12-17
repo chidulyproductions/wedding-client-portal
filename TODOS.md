@@ -73,7 +73,7 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 **Priority:** P1 | **Effort:** S each
 **Deferred because:** Chris's decisions, not code.
 
-- **Balance due date:** the contract (section 3) says the balance is due 7 days before the event; Wave's due date is the wedding date. Pick one and make the other match before the first real contract goes out.
+- **Balance due date in Wave** (P2, S): decided 2026-12-17, the balance is due 7 days before the event. The portal follows it; Wave invoices still carry the wedding date. Each pull from Wave warns until the invoice's due date is changed in Wave.
 - **Hilary & Sam:** they signed the older contract template. Attach their signed copy as a paper upload, or issue the 2026 contract?
 - **Non-Latin names in the PDF** (P2, S): the PDF uses the built-in Helvetica, which can't draw letters outside Western European (e.g. Vietnamese "ễ", Polish "Ł"); they print as "?". The stored contract text and its fingerprint keep the real letters. Fix: embed a Unicode font (e.g. Noto Sans) through `@pdf-lib/fontkit`. Needs a font file added to the repo, so deferred until a couple needs it.
 - **Uploaded signed copies are trusted as-is** (P3, S): a PDF uploaded through "Prefer paper?" counts as signed whatever it contains; Chris's email is the only prompt to check it. If that becomes a problem, add a "needs review" state shown in admin until Chris confirms it.

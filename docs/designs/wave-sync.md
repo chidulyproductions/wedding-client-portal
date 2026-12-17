@@ -29,6 +29,8 @@ everything: line items, discounts, the PDF, and each payment's date and method.
     Wave shows nothing due (amount then frozen). Notes say how it was paid ("Paid by Venmo":
     Chris writes the real method in the memo of a manual payment). Unpaid lines carry the
     Wave link for paying. Lines Chris typed are taken over, not duplicated.
+    An unpaid Balance line is due 7 days before the wedding (contract section 3; Chris, 2026-12-17),
+    whatever Wave's due date says, and a pull warns when Wave's date differs. A paid one keeps its date.
 - Guard rails (from review): a line already marked paid is never made unpaid (Wave may not know
   about a Zelle Chris marked by hand); a typed balance amount stays until Wave shows it paid; a
   deposit or balance line owned by another invoice is left alone; leftover deposit lines, extra
