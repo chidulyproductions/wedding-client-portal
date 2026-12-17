@@ -226,3 +226,9 @@ Deno.test("no wedding date: Wave's due date, as before", () => {
   const p = planSync(invoice(), { chosenId: null, estimates: [], payments: [], weddingDate: null });
   assertEquals(p.lines.find((l) => l.row.kind === "balance")?.row.due_date, "2027-05-01");
 });
+Deno.test("a balance marked paid by hand keeps its due date, and no Wave-date warning", () => {
+  const cur = [pay({ id: "b", kind: "balance", amount: 1500, due_date: "2027-06-05", paid_on: "2027-03-01", note: "Zelle", wave_id: "inv-1#balance", sort: 2 })];
+  const p = planSync(invoice({ dueDate: "2027-06-05" }), { chosenId: null, estimates: [], payments: cur, weddingDate: "2027-06-05" });
+  assertEquals(p.lines.find((l) => l.row.kind === "balance")?.row.due_date, "2027-06-05");
+  assertEquals(p.warnings.some((w) => w.includes("contract makes the balance due")), false);
+});
