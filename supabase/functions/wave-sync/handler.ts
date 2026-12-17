@@ -4,7 +4,7 @@ import { bearer } from "../_shared/admin.ts";
 import { planSync, sameCouple, type Existing } from "./plan.ts";
 import type { WaveDoc } from "./wave.ts";
 
-export type ClientRow = { id: string; name: string; chosen_estimate_id: string | null };
+export type ClientRow = { id: string; name: string; chosen_estimate_id: string | null; wedding_date?: string | null };
 export type Deps = {
   isAdmin: (token: string) => Promise<boolean>;
   getClient: (clientId: string) => Promise<ClientRow | null>;
@@ -76,7 +76,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     console.error("wave-sync: load failed:", e);
     return json({ error: `Couldn't read the wedding's estimates (${msg(e)}). Nothing was changed.` }, 500);
   }
-  const plan = planSync(doc, { ...existing, chosenId: client.chosen_estimate_id });
+  const plan = planSync(doc, { ...existing, chosenId: client.chosen_estimate_id, weddingDate: client.wedding_date ?? null });
   const warnings = [...plan.warnings];
   const row = { ...plan.estimate.row };
 
