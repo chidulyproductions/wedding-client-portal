@@ -19,7 +19,7 @@
 </main>
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
-  import { countdownLabel, countPickedMoments, daysUntil } from "/assets/portal/moments.js";
+  import { countdownLabel, daysUntil, musicCardLine, musicProgress } from "/assets/portal/moments.js";
   import { coupleVisible, groupTodos, openCount } from "/assets/portal/todos-logic.js";
   import { bookingCardLine } from "/assets/portal/booking-logic.js";
   import { mountNav, sectionAllowed, weddingParam } from "/assets/portal/nav.js";
@@ -58,7 +58,7 @@
     can("booking") ? sb.from("payments").select("*").eq("client_id", wedding.client_id) : none,
     can("booking") ? sb.rpc("my_contract", { p_client_id: wedding.client_id }) : none,
     can("todos") ? sb.from("todos").select("*").eq("client_id", wedding.client_id) : none,
-    can("music") ? sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title").eq("client_key", wedding.client_key) : none,
+    can("music") ? sb.from("wedding_selections").select("section_id, spotify_url, audio_url, song_title, notes").eq("client_key", wedding.client_key) : none,
     can("setup") ? sb.from("setup_plans").select("id", { count: "exact", head: true }).eq("client_id", wedding.client_id) : none,
     can("setup") ? sb.from("venue_photos").select("id", { count: "exact", head: true }).eq("client_id", wedding.client_id) : none,
   ]);
@@ -76,9 +76,7 @@
   }
   if (can("music")) {
     const musicHref = `/music?name=${encodeURIComponent(wedding.name)}&date=${wedding.wedding_date}`;
-    const picked = selRes.error ? null : countPickedMoments(selRes.data);
-    cards.append(card(musicHref, "Music",
-      picked === null ? "Your music program" : picked ? `${picked} moments picked` : "Building your perfect music program."));
+    cards.append(card(musicHref, "Music", musicCardLine(selRes.error ? null : musicProgress(selRes.data))));
   }
   if (can("setup") && !planRes.error && !photoRes.error) {
     // Whoever can edit (the planner, Chris) always gets the card: the first floorplan starts there.
