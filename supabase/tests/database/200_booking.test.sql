@@ -100,10 +100,25 @@ select is((select count(*)::int from public.my_contract('00000000-0000-0000-0000
 select is((select member_name from public.contract_for_signing((select contract_id from public.my_contract('00000000-0000-0000-0000-0000000000c1')))), 'Ana', 'contract_for_signing names the member');
 reset role;
 
+insert into storage.objects (bucket_id, name) values
+  ('client-docs', '00000000-0000-0000-0000-0000000000c1/contracts/sig-1.png'),
+  ('client-docs', '00000000-0000-0000-0000-0000000000c1/contracts/c-1.pdf');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b4","email":"pat@test.invalid","role":"authenticated"}', true);
 select is((select count(*)::int from public.my_contract('00000000-0000-0000-0000-0000000000c1')), 1, 'planner reads the contract');
 select is((select count(*)::int from public.contract_for_signing((select one from ids))), 0, 'planner cannot sign');
+select is((select count(*)::int from public.contract_signatures), 0, 'planner reads no signature rows');
+select throws_ok($$ insert into public.contract_signatures (contract_id, member_id, method) values ((select one from ids), '00000000-0000-0000-0000-0000000000d4', 'portal') $$,
+  '42501', null, 'planner cannot write a signature row');
+select is((select count(*)::int from storage.objects where bucket_id = 'client-docs' and name like '%/contracts/sig-%'), 0,
+  'planner cannot read the couple''s drawn signature images');
+select is((select count(*)::int from storage.objects where bucket_id = 'client-docs' and name like '%/contracts/c-%.pdf'), 1,
+  'planner still reads the contract PDF');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","email":"ana@test.invalid","role":"authenticated"}', true);
+select is((select count(*)::int from storage.objects where bucket_id = 'client-docs' and name like '%/contracts/sig-%'), 1,
+  'the couple reads their own signature image');
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b3","email":"cy@test.invalid","role":"authenticated"}', true);

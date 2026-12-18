@@ -66,3 +66,37 @@ language sql stable security definer set search_path = public as $$
     and c.deleted_at is null
   order by c.wedding_date
 $$;
+
+-- The couple's drawn signature images (<client id>/contracts/sig-*.png) stay
+-- with the couple and Chris. A planner reads the contract PDFs, which show the
+-- signatures in place, but not the raw images (review, 2026-12-18).
+create or replace function public.is_couple_of_client(p_client_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.client_members m
+    where m.client_id = p_client_id
+      and m.role = 'couple'
+      and m.email = public.jwt_email()
+      and m.removed_at is null)
+    and public.is_member_of_client(p_client_id)
+$$;
+revoke all on function public.is_couple_of_client(uuid) from public, anon;
+grant execute on function public.is_couple_of_client(uuid) to authenticated, service_role;
+
+drop policy if exists "client-docs read" on storage.objects;
+create policy "client-docs read" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'client-docs'
+    and (
+      public.is_admin()
+      or (case when split_part(objects.name, '/', 2) = 'contracts' and split_part(objects.name, '/', 3) like 'sig-%'
+               then public.is_couple_of_client(
+                      case when split_part(objects.name, '/', 1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                           then split_part(objects.name, '/', 1)::uuid end)
+               else public.is_member_of_client(
+                      case when split_part(objects.name, '/', 1) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                           then split_part(objects.name, '/', 1)::uuid end)
+          end)
+    )
+  );

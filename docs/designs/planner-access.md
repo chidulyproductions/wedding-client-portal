@@ -28,6 +28,8 @@ and the payment lines. Chris also wants planners to see the rest of the couple's
   `contract-sign` refuses anyone it returns no row for. The Booking page hides Sign and Upload for a planner
   (`canSignContract`) and says only the couple can sign.
 - The menu (`nav.js`) gives planners the couple's sections, plus Setup while quoted.
+- The couple's drawn signature images (`<client id>/contracts/sig-*.png` in `client-docs`) stay readable only by
+  the couple and Chris (`is_couple_of_client`). A planner reads the contract PDFs, which show the signatures.
 
 ## Not changed
 
