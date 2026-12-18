@@ -49,8 +49,8 @@
   const cards = document.getElementById("cards");
   const qs = w ? `?${w.slice(1)}` : "";
   // Each card shows only when the person's menu has that section: a quoted
-  // couple gets Booking, a booked one everything, a planner
-  // only Setup.
+  // couple gets Booking, a booked one everything; a planner the same, plus
+  // Setup while quoted.
   const can = (key) => sectionAllowed({ stage: wedding.stage, role: wedding.role }, key);
   const none = { data: [], error: null, count: 0 };
   const [estRes, payRes, conRes, todosRes, selRes, planRes, photoRes] = await Promise.all([
@@ -67,7 +67,7 @@
   // One Booking card whose line is the next step (sign, pay, or all done).
   if (can("booking") && !estRes.error && !payRes.error && !conRes.error) {
     const line = bookingCardLine({ stage: wedding.stage, estimates: estRes.data, chosenId: wedding.chosen_estimate_id,
-      payments: payRes.data, contract: (conRes.data || [])[0] || null });
+      payments: payRes.data, contract: (conRes.data || [])[0] || null, role: wedding.role });
     if (line) cards.append(card(`/booking${qs}`, "Booking", line));
   }
   if (can("todos") && !todosRes.error && coupleVisible(todosRes.data).length) {

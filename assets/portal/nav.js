@@ -1,14 +1,16 @@
 // The menu across the top of every signed-in portal page. Links follow the
 // wedding's stage and the person's role, not what each page holds: a quoted
 // couple sees Booking, a booked one also sees To-dos, Music and
-// Setup; a planner sees only Setup. Anything else (closed, or a stage or role
+// Setup. A planner sees the same, plus Setup while quoted (they often join
+// before the booking is final; since 2026-12-18 they also handle Booking,
+// docs/designs/planner-access.md). Anything else (closed, or a stage or role
 // this code doesn't know yet) gets Home only, so something new never exposes a
 // section by accident.
 const SECTIONS = [
   { key: "home", label: "Home", path: "/home" },
-  { key: "booking", label: "Booking", path: "/booking", couple: ["quoted", "booked"] },
-  { key: "todos", label: "To-dos", path: "/todos", couple: ["booked"] },
-  { key: "music", label: "Music", couple: ["booked"] },
+  { key: "booking", label: "Booking", path: "/booking", couple: ["quoted", "booked"], planner: ["quoted", "booked"] },
+  { key: "todos", label: "To-dos", path: "/todos", couple: ["booked"], planner: ["booked"] },
+  { key: "music", label: "Music", couple: ["booked"], planner: ["booked"] },
   { key: "setup", label: "Setup", path: "/setup", couple: ["booked"], planner: ["quoted", "booked"] },
 ];
 
@@ -85,7 +87,7 @@ export function guardTarget(wedding, key, weddingId = null) {
   return sectionAllowed({ stage: wedding.stage, role: wedding.role }, key) ? null : homeUrl(weddingId);
 }
 
-// For pages a planner (or a couple at the wrong stage) may not open: send them
+// For pages someone may not open at this stage: send them
 // Home instead of showing an empty page. Returns false when it redirected.
 export function guardSection(wedding, key, weddingId = null) {
   const target = guardTarget(wedding, key, weddingId);

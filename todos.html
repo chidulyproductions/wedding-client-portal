@@ -41,7 +41,7 @@
 
   document.getElementById("out").addEventListener("click", signOut);
   const { sb, session, wedding, weddings, preview } = await requireWedding();
-  // A planner (or a couple at the wrong stage) is sent Home rather than shown an empty page.
+  // Someone at the wrong stage (a quoted wedding) is sent Home rather than shown an empty page.
   if (!guardSection(wedding, "todos", weddingParam({ wedding, weddings, preview }))) await new Promise(() => {});
   mountNav(document.getElementById("nav"), { wedding, weddings, preview, current: "todos" });
   // Chris previewing sees the list as the couple does, and can change nothing.
