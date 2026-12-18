@@ -1,6 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  addonStatusLine, bookingCardLine, bookingPhase, depositPaid, depositWaitsForContract, pacificDay,
+  addonStatusLine, bookingCardLine, bookingPhase, canSignContract, depositPaid, depositWaitsForContract, pacificDay,
 } from "../../assets/portal/booking-logic.js";
 
 const today = new Date("2026-12-20T12:00:00");
@@ -75,4 +75,20 @@ Deno.test("card: an undated unpaid balance still shows, with or without an amoun
 });
 Deno.test("pacificDay gives the Portland calendar day", () => {
   assertEquals(pacificDay("2026-12-03T02:30:00Z"), "2026-12-02");
+});
+
+Deno.test("canSignContract: the couple signs, a planner reads", () => {
+  assertEquals(canSignContract("couple"), true);
+  assertEquals(canSignContract(undefined), true, "no role means couple (preview rows)");
+  assertEquals(canSignContract("planner"), false);
+  assertEquals(canSignContract("vendor"), false, "an unknown role never signs");
+});
+
+Deno.test("bookingCardLine: a planner is told the couple signs", () => {
+  const issued = { status: "issued" };
+  const est = [{ id: "e1", label: "Pro", total: 3000 }];
+  assertEquals(bookingCardLine({ stage: "booked", estimates: est, chosenId: "e1", payments: [dep(false)], contract: issued, today, role: "planner" }),
+    "Next: the couple signs the contract");
+  assertEquals(bookingCardLine({ stage: "booked", estimates: est, chosenId: "e1", payments: [dep(false)], contract: issued, today, role: "couple" }),
+    "Next: sign your contract");
 });

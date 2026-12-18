@@ -21,31 +21,35 @@ select is((select role from public.client_members where email = 'ana@test.invali
 select throws_ok($$ insert into public.client_members (client_id, email, display_name, role)
   values ('00000000-0000-0000-0000-0000000000c2', 'x@test.invalid', 'X', 'boss') $$, '23514', null, 'role is couple or planner');
 
--- Things a planner must never see.
-insert into public.estimates (client_id, label, total, deposit) values ('00000000-0000-0000-0000-0000000000c1', 'Basic', 2000, 1000);
+-- A couple's wedding data. Since 2026-12-18 a planner sees all of it (planner-access).
+insert into public.estimates (client_id, label, total, deposit) values ('00000000-0000-0000-0000-0000000000c1', 'Basic', 2000, 1000),
+  ('00000000-0000-0000-0000-0000000000c1', 'Pro', 3000, 1500);
 insert into public.payments (client_id, kind, label, amount) values ('00000000-0000-0000-0000-0000000000c1', 'deposit', 'Deposit', 1000);
 insert into public.wedding_selections (client_key, section_id, spotify_url)
   select client_key, 'first-dance', 'https://open.spotify.com/track/x' from public.clients where id = '00000000-0000-0000-0000-0000000000c1';
 insert into public.todos (client_id, body, owner, created_by) values ('00000000-0000-0000-0000-0000000000c1', 'Pick songs', 'couple', 'chris');
+insert into public.todos (client_id, body, owner, private, created_by) values ('00000000-0000-0000-0000-0000000000c1', 'Chris only', 'chris', true, 'chris');
 insert into storage.objects (bucket_id, name) values ('client-docs', '00000000-0000-0000-0000-0000000000c1/est.pdf');
-update public.clients set chosen_estimate_id = (select id from public.estimates), chosen_at = now(), chosen_by = 'Ana'
+update public.clients set chosen_estimate_id = (select id from public.estimates where label = 'Basic'), chosen_at = now(), chosen_by = 'Ana'
  where id = '00000000-0000-0000-0000-0000000000c1';
 
 -- ── Pat, planner of c1 (quoted) ───────────────────────────────────────────
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","email":"pat@test.invalid","role":"authenticated"}', true);
-select is(public.is_member_of_client('00000000-0000-0000-0000-0000000000c1'), false, 'a planner is not a couple member');
+select is(public.is_member_of_client('00000000-0000-0000-0000-0000000000c1'), true, 'a planner is a member of their wedding');
 select is(public.is_planner_of_client('00000000-0000-0000-0000-0000000000c1'), true, 'planner of own wedding');
 select is(public.is_planner_of_client('00000000-0000-0000-0000-0000000000c2'), false, 'not planner of another wedding');
 select is((select role from public.my_weddings()), 'planner', 'my_weddings lists the planner''s wedding with its role');
-select is((select row(chosen_estimate_id, chosen_at, chosen_by)::text from public.my_weddings()), '(,,)',
-  'a planner doesn''t see which package was picked, when or by whom');
-select is((select count(*)::int from public.estimates), 0, 'planner reads no estimates');
-select is((select count(*)::int from public.payments), 0, 'planner reads no payments');
-select is((select count(*)::int from public.todos), 0, 'planner reads no to-dos');
-select is((select count(*)::int from public.wedding_selections where client_key like 'ana-%'), 0, 'planner reads no music');
-select is((select count(*)::int from storage.objects where bucket_id = 'client-docs'), 0, 'planner reads no estimate PDFs');
-select throws_ok($$ select public.todo_add('00000000-0000-0000-0000-0000000000c1', 'x') $$, '42501', null, 'planner cannot add to-dos');
+select is((select chosen_by from public.my_weddings()), 'Ana', 'a planner sees which package was picked, and by whom');
+select is((select count(*)::int from public.estimates), 2, 'planner reads the estimates');
+select is((select count(*)::int from public.payments), 1, 'planner reads the payments');
+select is((select count(*)::int from public.todos where body = 'Pick songs'), 1, 'planner reads the to-dos');
+select is((select count(*)::int from public.todos where private), 0, 'planner never sees Chris''s private to-dos');
+select is((select count(*)::int from public.wedding_selections where client_key like 'ana-%'), 1, 'planner reads the music');
+select is((select count(*)::int from storage.objects where bucket_id = 'client-docs'), 1, 'planner reads the estimate PDFs');
+select lives_ok($$ select public.todo_add('00000000-0000-0000-0000-0000000000c1', 'x') $$, 'planner adds a to-do');
+select lives_ok($$ select public.choose_estimate((select id from public.estimates where label = 'Pro')) $$, 'planner picks the package while quoted');
+select is((select chosen_by from public.my_weddings()), 'Pat', 'the pick records the planner');
 
 select lives_ok($$ insert into public.setup_plans (id, client_id, name, image_path, img_w, img_h)
   values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-0000000000c1', 'Reception',

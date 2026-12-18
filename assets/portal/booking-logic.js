@@ -23,10 +23,17 @@ export function depositWaitsForContract(contract) {
   return !!contract && contract.status === "issued";
 }
 
-export function bookingCardLine({ stage, estimates, chosenId, payments, contract, today = new Date() }) {
+// Only the couple signs (they are the Purchaser). A planner reads the contract
+// but can't sign it; the database refuses them too (contract_for_signing).
+// A row without a role is Chris's preview, which shows the couple's view.
+export function canSignContract(role) {
+  return role === undefined || role === null || role === "couple";
+}
+
+export function bookingCardLine({ stage, estimates, chosenId, payments, contract, today = new Date(), role }) {
   const lines = payments || [];
   const list = estimates || [];
-  if (depositWaitsForContract(contract)) return "Next: sign your contract";
+  if (depositWaitsForContract(contract)) return canSignContract(role) ? "Next: sign your contract" : "Next: the couple signs the contract";
   const chosen = chosenEstimate(list, chosenId);
   const total = chosen ? Number(chosen.total) : null;
   // Choosing comes before paying: a quoted couple without a pick compares first.

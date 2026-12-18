@@ -33,7 +33,7 @@
   import { SUPABASE_URL } from "/assets/portal/config.js";
   import { CARD_FEE_NOTE, formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
   import { canChoose, chosenEstimate, lineItems, visibleEstimates } from "/assets/portal/estimates-logic.js";
-  import { addonStatusLine, bookingPhase, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
+  import { addonStatusLine, bookingPhase, canSignContract, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
   import { contractBlocks, sha256Hex } from "/assets/contract/render.js";
   import { signaturePad } from "/assets/portal/signature-pad.js";
   import { guardSection, mountNav, weddingParam } from "/assets/portal/nav.js";
@@ -182,8 +182,12 @@
         pdfButton(contract.signed_pdf_path, "Download signed contract")));
     }
     const locked = !!wedding.locked;
-    const canSign = !preview && !locked && contract.source === "issued" && !contract.i_signed && !contract.has_upload;
-    if (locked && contract.status === "issued" && !preview) {
+    const signer = canSignContract(wedding.role);
+    const canSign = signer && !preview && !locked && contract.source === "issued" && !contract.i_signed && !contract.has_upload;
+    if (!signer && contract.status === "issued") {
+      cBody.append(h("p", { className: "waiting", textContent: `Only ${wedding.name} can sign this contract. You can read it here.` }));
+    }
+    if (signer && locked && contract.status === "issued" && !preview) {
       cBody.append(h("p", { className: "waiting", textContent: "Your booking is locked. Ask Chris before signing." }));
     }
     // The text shows while there's something to sign, and whenever no signed PDF
@@ -274,7 +278,7 @@
         h("div", { className: "amount", textContent: a === null ? "Amount to come" : formatUSD(a) }));
       const link = safeHttpsUrl(l.wave_url);
       if (!l.paid_on && !preview) {
-        if (l.kind === "deposit" && blockDeposit) row.append(h("div", { className: "waiting", textContent: "Sign your contract first, then pay your deposit here." }));
+        if (l.kind === "deposit" && blockDeposit) row.append(h("div", { className: "waiting", textContent: canSignContract(wedding.role) ? "Sign your contract first, then pay your deposit here." : "The deposit can be paid here once the couple signs the contract." }));
         else if (link && (a === null || a > 0)) row.append(h("a", { className: "btn", textContent: "Pay on Wave", href: link, target: "_blank", rel: "noopener noreferrer" }));
       }
       linesBox.append(row);

@@ -116,11 +116,12 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
   ));
   const newName = el("input", { type: "text", placeholder: "Name (e.g. Ana)" });
   const newEmail = el("input", { type: "email", placeholder: "email@example.com" });
-  // A planner sees only Home and the Setup Plan, never estimates, payments,
-  // to-dos or music (the database enforces it).
-  const newRole = el("select", { title: "Couple sees everything; planner sees only the Setup Plan" },
+  // A planner sees everything the couple does (couples often hand them the
+  // card), edits the Setup Plan, and can't sign the contract (the database
+  // enforces it). docs/designs/planner-access.md.
+  const newRole = el("select", { title: "Couple sees everything and signs; planner sees everything, edits Setup, can't sign" },
     el("option", { value: "couple", textContent: "Couple" }),
-    el("option", { value: "planner", textContent: "Planner (Setup Plan only)" }));
+    el("option", { value: "planner", textContent: "Planner (all but signing)" }));
   const addMember = el("button", { className: "action-btn", textContent: "Add person", on: { click: async () => {
     const email = newEmail.value.trim().toLowerCase();
     const name = newName.value.trim();

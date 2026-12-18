@@ -20,7 +20,7 @@ A **Setup** section in the client portal, for Chris and the wedding planner, tha
 | Couple | view only, once the wedding is booked |
 
 - **Planner role.** `client_members.role` is `couple` (default, every existing row) or `planner`. Chris picks it when adding a person in the Portal panel. A planner signs in by the same magic link.
-- A planner's menu is **Home** and **Setup** only. The database enforces it: `is_member()` and `is_member_of_client()` now mean *couple* member, so every existing policy and function (music, estimates, payments, to-dos, estimate PDFs, audio uploads) refuses planners unchanged. Planners get in only through the new `is_planner_of_client()`.
+- ~~A planner's menu is Home and Setup only.~~ Superseded 2026-12-18 by `docs/designs/planner-access.md`: a planner now sees everything the couple does except signing. `is_planner_of_client()` still gives Setup editing and Setup while quoted.
 - A planner sees Setup while the wedding is quoted or booked (they often join before booking is final); the couple sees it once booked. Closed, switched-off and archived weddings: nobody but Chris.
 - `my_weddings()` returns planners' weddings too, with a `role` column, so the pages know which menu to show. Pages a planner may not see send them to /home.
 
@@ -31,7 +31,7 @@ A **Setup** section in the client portal, for Chris and the wedding planner, tha
 - `venue_photos` (client_id, path, thumb_path, caption, source, sort, created_at, added_by)
 - Writes go straight to the tables under RLS: `is_admin() or is_planner_of_client(client_id)`. Reads: `can_view_setup(client_id)`.
 - Triggers stamp `updated_at` / `updated_by` (the member's display name, or "Chris" for the admin), keep a row in its wedding and keep its stamps on later edits, and enforce the 60-photo and 10-floorplan caps.
-- `my_weddings()` gives a planner no `chosen_*` values: they never learn which package was picked.
+- ~~`my_weddings()` gives a planner no `chosen_*` values.~~ Since 2026-12-18 it does (`planner-access.md`).
 - Storage bucket `setup-files`, private, `<client id>/<uuid>.<ext>`, 15 MB per file, PDF/JPEG/PNG/WebP. Read by `can_view_setup`, written by admin or that wedding's planner. Uploads stop once the wedding's folder holds 100 MB or the bucket 400 MB (`setup_upload_room()`, admin exempt), so it and `client-audio` (475 MB) stay inside the free plan's 1 GB. `storage-watch` reports it daily (`setup_files_usage()`). Opened through 10-minute signed links, re-signed after 8 minutes. Deleting a row deletes its files from the page.
 
 ## Not in this round (TODOS.md)

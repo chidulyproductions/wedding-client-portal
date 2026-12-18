@@ -186,3 +186,14 @@ Deno.test("if the partner signed meanwhile, the PDF is rebuilt with both", async
   assertEquals(res.status, 200);
   assertEquals(calls.signedPdf, 2, "saved once per build; the second covers both");
 });
+
+// A planner is a member of the wedding but not a signer: contract_for_signing
+// joins couple members only, so it returns no row for them (planner-access.md).
+Deno.test("a planner (no signable row) can't sign or upload: 403, nothing stored or emailed", async () => {
+  for (const fields of [draw(), { mode: "upload", contractId: CID, sha256: SHA,
+    file: new File([new TextEncoder().encode("%PDF-1.4 x")], "s.pdf", { type: "application/pdf" }) }]) {
+    const { deps, calls } = fake({ signable: null });
+    assertEquals((await handle(form(fields), deps)).status, 403);
+    assertEquals([calls.uploads.length, calls.rpc.length, calls.emails, calls.signedPdf], [0, 0, 0, 0]);
+  }
+});
