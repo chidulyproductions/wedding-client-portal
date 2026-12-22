@@ -55,6 +55,13 @@ export function musicCardLine(progress) {
   return `${progress.set} of ${progress.total} ${progress.total === 1 ? "moment" : "moments"} set`;
 }
 
+// The greeting on Home: the signed-in person's own name, as Chris typed it in
+// the Portal panel. Empty when there is none, so Home never says "Welcome null".
+export function welcomeLine(name) {
+  const n = String(name ?? "").trim();
+  return n ? `Welcome ${n}` : "";
+}
+
 function localMidnight(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 
 export function daysUntil(dateStr, today = new Date()) {

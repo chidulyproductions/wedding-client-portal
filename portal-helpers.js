@@ -118,6 +118,20 @@ function adminViewUrl(client, brochureUrl) {
   return client.deleted_at ? brochureUrl : '/home?w=' + encodeURIComponent(client.id);
 }
 
+// What the admin page shows once is_admin() has answered. The database hides
+// every client from other accounts, so without this a planner or couple
+// sign-in left in the same browser looks like "No clients yet".
+function adminGate(res, email, isOpen) {
+  if (res.error) {
+    // A blip while Chris is working must not close his dashboard.
+    return isOpen ? { show: 'unchanged' }
+      : { show: 'login', message: "Couldn't check your account. Refresh to try again." };
+  }
+  if (res.data === true) return { show: 'dashboard' };
+  return { show: 'login', message: "You're signed in as " + (email || 'another account')
+    + ", which isn't an admin account. Sign in with your admin email to see your clients." };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { orderCustomDefs, withTimeout, saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl, adminViewUrl };
+  module.exports = { orderCustomDefs, withTimeout, saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl, adminViewUrl, adminGate };
 }
