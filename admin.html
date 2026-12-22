@@ -787,6 +787,7 @@
     }
 
     async function adminLogout() {
+      gateCheck++; // a check still in flight must not reopen the dashboard
       await sb.auth.signOut();
       showLogin('');
     }
@@ -795,6 +796,12 @@
       document.getElementById('admin-screen').style.display = 'none';
       document.getElementById('login-screen').style.display = 'flex';
       document.getElementById('login-error').textContent = message;
+      // The dialogs sit outside #admin-screen, so hiding it leaves them up, with
+      // a couple's payments and contract in them.
+      const portal = document.getElementById('portal-dialog');
+      if (portal?.open) portal.close();
+      closeSendModal();
+      document.getElementById('clients-container').innerHTML = '';
     }
 
     // Every sign-in, and every account change in another tab, comes through
@@ -809,7 +816,9 @@
       if (res.error) console.log('is_admin error:', res.error);
       const isOpen = document.getElementById('admin-screen').style.display === 'block';
       const gate = adminGate(res, session?.user?.email, isOpen);
-      if (gate.show === 'dashboard') showDashboard();
+      // Coming back to the tab fires SIGNED_IN again. Reloading then would wipe
+      // a half-typed reply, so an open dashboard is left alone.
+      if (gate.show === 'dashboard') { if (!isOpen) showDashboard(); }
       else if (gate.show === 'login') showLogin(gate.message);
     }
 
@@ -824,6 +833,9 @@
     sb.auth.onAuthStateChange((event, session) => {
       if (session) {
         openIfAdmin();
+      } else if (event === 'SIGNED_OUT') { // also from another tab
+        gateCheck++;
+        showLogin('');
       }
     });
 
