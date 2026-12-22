@@ -8,9 +8,9 @@ Deno.test("quoted: Home and Booking only", () => {
   assertEquals(labels(navItems({ stage: "quoted", current: "home", music })), ["Home", "Booking"]);
 });
 
-Deno.test("booked: all five, in order", () => {
+Deno.test("booked: all four, in order", () => {
   assertEquals(labels(navItems({ stage: "booked", current: "home", music })),
-    ["Home", "Booking", "To-dos", "Music", "Setup"]);
+    ["Home", "Booking", "Music", "Setup"]);
 });
 
 Deno.test("closed or unknown stage: Home only", () => {
@@ -27,15 +27,15 @@ Deno.test("marks only the current page", () => {
 Deno.test("single wedding: plain addresses", () => {
   const items = navItems({ stage: "booked", current: "home", music });
   assertEquals(items.map((i) => i.href), [
-    "/home", "/booking", "/todos",
+    "/home", "/booking",
     "/music?name=Mike%20%26%20Clare&date=2027-07-19", "/setup",
   ]);
 });
 
 Deno.test("several weddings: every portal page keeps the chosen wedding", () => {
   const items = navItems({ stage: "booked", current: "home", weddingId: "abc-123", music });
-  assertEquals(items.slice(0, 3).map((i) => i.href),
-    ["/home?w=abc-123", "/booking?w=abc-123", "/todos?w=abc-123"]);
+  assertEquals(items.filter((i) => i.key !== "music").map((i) => i.href),
+    ["/home?w=abc-123", "/booking?w=abc-123", "/setup?w=abc-123"]);
 });
 
 Deno.test("wedding id is encoded, not pasted raw", () => {
@@ -44,9 +44,9 @@ Deno.test("wedding id is encoded, not pasted raw", () => {
 });
 
 Deno.test("booked but no name or date: no Music link rather than a broken one", () => {
-  assertEquals(labels(navItems({ stage: "booked", current: "home" })), ["Home", "Booking", "To-dos", "Setup"]);
+  assertEquals(labels(navItems({ stage: "booked", current: "home" })), ["Home", "Booking", "Setup"]);
   assertEquals(labels(navItems({ stage: "booked", current: "home", music: { name: "X" } })),
-    ["Home", "Booking", "To-dos", "Setup"]);
+    ["Home", "Booking", "Setup"]);
 });
 
 const base = { client_id: "c1", stage: "booked", name: "Ana & Bo", wedding_date: "2027-05-15" };
@@ -54,7 +54,7 @@ const base = { client_id: "c1", stage: "booked", name: "Ana & Bo", wedding_date:
 Deno.test("navFor: one wedding, no ?w=, music from the wedding's own name and date", () => {
   const items = navFor({ wedding: base, weddings: [base], current: "music" });
   assertEquals(items.map((i) => i.href), [
-    "/home", "/booking", "/todos", "/music?name=Ana%20%26%20Bo&date=2027-05-15", "/setup",
+    "/home", "/booking", "/music?name=Ana%20%26%20Bo&date=2027-05-15", "/setup",
   ]);
   assertEquals(items.find((i) => i.current).label, "Music");
 });
@@ -73,7 +73,7 @@ Deno.test("navFor: quoted wedding stays at two links", () => {
 Deno.test("preview: links carry ?w= even for a single wedding", () => {
   const items = navFor({ wedding: base, weddings: [base], current: "home", preview: true });
   assertEquals(items.find((i) => i.label === "Home").href, `/home?w=${base.client_id}`);
-  assertEquals(items.find((i) => i.label === "To-dos").href, `/todos?w=${base.client_id}`);
+  assertEquals(items.find((i) => i.label === "Booking").href, `/booking?w=${base.client_id}`);
 });
 
 Deno.test("weddingParam: id only when several weddings or preview", () => {
@@ -84,7 +84,7 @@ Deno.test("weddingParam: id only when several weddings or preview", () => {
 
 Deno.test("planner: the couple's menu, plus Setup while quoted", () => {
   assertEquals(labels(navItems({ stage: "quoted", role: "planner", current: "home", music })), ["Home", "Booking", "Setup"]);
-  assertEquals(labels(navItems({ stage: "booked", role: "planner", current: "home", music })), ["Home", "Booking", "To-dos", "Music", "Setup"]);
+  assertEquals(labels(navItems({ stage: "booked", role: "planner", current: "home", music })), ["Home", "Booking", "Music", "Setup"]);
   assertEquals(labels(navItems({ stage: "closed", role: "planner", current: "home", music })), ["Home"]);
 });
 
@@ -94,14 +94,14 @@ Deno.test("an unknown role gets Home only", () => {
 
 Deno.test("navFor reads the role from the wedding row", () => {
   const wedding = { client_id: "w1", stage: "booked", role: "planner", name: "A & B", wedding_date: "2027-01-01" };
-  assertEquals(labels(navFor({ wedding, weddings: [wedding], current: "setup" })), ["Home", "Booking", "To-dos", "Music", "Setup"]);
+  assertEquals(labels(navFor({ wedding, weddings: [wedding], current: "setup" })), ["Home", "Booking", "Music", "Setup"]);
   assertEquals(labels(navFor({ wedding: { ...wedding, role: "vendor" }, weddings: [wedding], current: "setup" })), ["Home"]);
 });
 
 Deno.test("sectionAllowed: what a planner may open", () => {
   const planner = { stage: "booked", role: "planner" };
-  for (const key of ["booking", "todos", "music", "setup"]) assertEquals(sectionAllowed(planner, key), true, key);
-  for (const key of ["todos", "music"]) assertEquals(sectionAllowed({ stage: "quoted", role: "planner" }, key), false, "quoted: " + key);
+  for (const key of ["booking", "music", "setup"]) assertEquals(sectionAllowed(planner, key), true, key);
+  assertEquals(sectionAllowed({ stage: "quoted", role: "planner" }, "music"), false);
   for (const key of ["booking", "setup"]) assertEquals(sectionAllowed({ stage: "quoted", role: "planner" }, key), true, "quoted: " + key);
   assertEquals(sectionAllowed(planner, "home"), true);
   assertEquals(sectionAllowed({ stage: "quoted", role: "couple" }, "setup"), false);
@@ -114,11 +114,11 @@ Deno.test("sectionAllowed: what a planner may open", () => {
 Deno.test("guardTarget: who gets sent Home from a section, and where", () => {
   const planner = { stage: "booked", role: "planner" };
   assertEquals(guardTarget(planner, "booking"), null);
-  assertEquals(guardTarget({ stage: "quoted", role: "planner" }, "todos"), "/home");
-  assertEquals(guardTarget({ stage: "quoted", role: "planner" }, "todos", "c 1"), "/home?w=c%201");
+  assertEquals(guardTarget({ stage: "quoted", role: "planner" }, "music"), "/home");
+  assertEquals(guardTarget({ stage: "quoted", role: "planner" }, "music", "c 1"), "/home?w=c%201");
   assertEquals(guardTarget(planner, "setup"), null);
-  assertEquals(guardTarget({ stage: "quoted", role: "couple" }, "todos"), "/home");
-  assertEquals(guardTarget({ stage: "booked", role: "couple" }, "todos"), null);
+  assertEquals(guardTarget({ stage: "quoted", role: "couple" }, "setup"), "/home");
+  assertEquals(guardTarget({ stage: "booked", role: "couple" }, "setup"), null);
   assertEquals(guardTarget({ stage: "booked", role: "boss" }, "booking"), "/home", "an unknown role gets Home only");
   assertEquals(homeUrl(), "/home");
 });
@@ -128,7 +128,16 @@ Deno.test("a switched-off wedding's preview always has Music: its open link work
     const wedding = { client_id: "c1", name: "Ana & Bo", wedding_date: "2027-05-15", stage, role: "couple", open_music: true };
     const keys = navFor({ wedding, weddings: [wedding], current: "home", preview: true }).map((i) => i.key);
     assertEquals(keys.includes("music"), true, stage);
-    assertEquals(keys.includes("todos"), stage === "booked", stage + ": only Music is opened up");
+    assertEquals(keys.includes("setup"), stage === "booked", stage + ": only Music is opened up");
   }
   assertEquals(sectionAllowed({ stage: "quoted", role: "couple" }, "music"), false, "a couple's own rows are unchanged");
+});
+
+Deno.test("To-dos is hidden from everyone, and its address goes Home (Chris, 2026-12-22)", () => {
+  for (const role of ["couple", "planner"]) for (const stage of ["quoted", "booked", "closed"]) {
+    assertEquals(sectionAllowed({ stage, role }, "todos"), false, `${role}, ${stage}`);
+    assertEquals(guardTarget({ stage, role }, "todos"), "/home");
+  }
+  const preview = { ...base, role: "couple", open_music: true };
+  assertEquals(navFor({ wedding: preview, weddings: [preview], current: "home", preview: true }).some((i) => i.key === "todos"), false);
 });

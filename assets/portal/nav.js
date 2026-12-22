@@ -1,7 +1,6 @@
 // The menu across the top of every signed-in portal page. Links follow the
 // wedding's stage and the person's role, not what each page holds: a quoted
-// couple sees Booking, a booked one also sees To-dos, Music and
-// Setup. A planner sees the same, plus Setup while quoted (they often join
+// couple sees Booking, a booked one also sees Music and Setup. A planner sees the same, plus Setup while quoted (they often join
 // before the booking is final; since 2026-12-18 they also handle Booking,
 // docs/designs/planner-access.md). Anything else (closed, or a stage or role
 // this code doesn't know yet) gets Home only, so something new never exposes a
@@ -9,7 +8,10 @@
 const SECTIONS = [
   { key: "home", label: "Home", path: "/home" },
   { key: "booking", label: "Booking", path: "/booking", couple: ["quoted", "booked"], planner: ["quoted", "booked"] },
-  { key: "todos", label: "To-dos", path: "/todos", couple: ["booked"], planner: ["booked"] },
+  // Hidden from everyone for now: a checklist reads as homework, and an empty
+  // song choice on the Music page is cue enough (Chris, 2026-12-22). To bring it
+  // back, put ["booked"] in both lists; the page, data and admin side still work.
+  { key: "todos", label: "To-dos", path: "/todos", couple: [], planner: [] },
   { key: "music", label: "Music", couple: ["booked"], planner: ["booked"] },
   { key: "setup", label: "Setup", path: "/setup", couple: ["booked"], planner: ["quoted", "booked"] },
 ];

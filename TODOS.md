@@ -80,3 +80,9 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 - **Non-Latin names in the PDF** (P2, S): the PDF uses the built-in Helvetica, which can't draw letters outside Western European (e.g. Vietnamese "ễ", Polish "Ł"); they print as "?". The stored contract text and its fingerprint keep the real letters. Fix: embed a Unicode font (e.g. Noto Sans) through `@pdf-lib/fontkit`. Needs a font file added to the repo, so deferred until a couple needs it.
 - **Uploaded signed copies are trusted as-is** (P3, S): a PDF uploaded through "Prefer paper?" counts as signed whatever it contains; Chris's email is the only prompt to check it. If that becomes a problem, add a "needs review" state shown in admin until Chris confirms it.
 - **Finish /qa of contract signing** (P1, S): terms and Artist signature are saved (version 2, 2026-12-17); blocked only on Chris's **explicit OK to issue a contract**, test wedding included (his rule, 2026-12-17). Then on Madison & Mitchell only: Issue, sign at phone width, reissue with a stale tab open (expect "refresh"), upload a signed copy, and check the stored IP is the real one (not a forged X-Forwarded-For).
+
+## Portal To-dos Tab: Bring Back or Remove
+**Priority:** P4 | **Effort:** S to bring back, M to remove
+**Deferred because:** Chris hid it from everyone on 2026-12-22 ("could be read as homework vibes"); empty song choices on the Music page are the cue instead.
+
+Hidden by the empty role lists for `todos` in `assets/portal/nav.js`. If it returns, reword the template first: "Pick your ceremony songs" and the like put the couple in charge of the music, which is Chris's job. If it never does, remove `todos.html`, the `todo_*` functions and the seeding trigger, but keep Chris's private items in the Portal panel.
