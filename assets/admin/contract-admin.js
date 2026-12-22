@@ -1,10 +1,11 @@
 // Admin: the add-on note, standard contract terms (once, versioned), and each
 // wedding's contract (fields, preview, issue, reissue, rebuild, paper copy).
 // Every database value is rendered with textContent via el().
-import { CURRENT_TEMPLATE, FIELDS, MissingFieldsError, TEMPLATES, contractFieldDefaults, renderContract, termFieldsFor, termsProblem } from "/assets/contract/render.js";
+import { CURRENT_TEMPLATE, FIELDS, MissingFieldsError, TEMPLATES, contractFieldDefaults, reissueFields, renderContract, termFieldsFor, termsProblem } from "/assets/contract/render.js";
+import { hasPartialPayment, paidToDate } from "/assets/portal/money-logic.js";
 import { signaturePad } from "/assets/portal/signature-pad.js";
 
-export function contractSections({ sb, el, note, client, clientId, estimates, refresh }) {
+export function contractSections({ sb, el, note, client, clientId, estimates, payments, refresh }) {
   const status = el("div");
   const say = (text, isError = false) => status.replaceChildren(note(text, isError));
   const btn = (text, onClick) => el("button", { className: "action-btn", textContent: text, on: { click: onClick } });
@@ -94,12 +95,10 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
     const current = contracts.find((c) => c.status !== "superseded") || null;
     const chosen = estimates.find((e) => e.id === client.chosen_estimate_id) || null;
     const planner = members.find((m) => m.role === "planner") || null;
-    const defaults = contractFieldDefaults({ wedding: client, chosen, planner });
-    // A reissue starts from the last contract's fields, but the fee and invoice
-    // number always come from the package as it is now (it may have been re-pulled from Wave).
-    const base = current?.fields && Object.keys(current.fields).length
-      ? { ...current.fields, ...(chosen ? { total_fee: defaults.total_fee, wave_invoice_no: defaults.wave_invoice_no || current.fields.wave_invoice_no } : {}) }
-      : defaults;
+    const defaults = { ...contractFieldDefaults({ wedding: client, chosen, planner }), ...paidToDate(payments, chosen?.total) };
+    const base = reissueFields(current?.fields, defaults);
+    const partial = hasPartialPayment(payments)
+      ? note("Part of a payment has come in (see Payments), so type Paid to date and Balance due yourself.", true) : null;
     const inputs = {};
     const form = FIELDS.filter((f) => f.key !== "contract_date").map((f) => {
       inputs[f.key] = el("input", { type: "text", value: base[f.key] ?? "", style: "width:340px" });
@@ -152,7 +151,7 @@ export function contractSections({ sb, el, note, client, clientId, estimates, re
       current?.unsigned_pdf_path ? btn("Unsigned PDF", () => openPdf(current.unsigned_pdf_path)) : null,
       current?.signed_pdf_path ? btn("Signed PDF", () => openPdf(current.signed_pdf_path)) : null,
       rebuild,
-      el("details", {}, el("summary", { textContent: "Contract details" }), ...form, show, issue, preview),
+      el("details", {}, el("summary", { textContent: "Contract details" }), partial, ...form, show, issue, preview),
       el("details", {}, el("summary", { textContent: "Attach a paper-signed copy" }), file, attach),
       old.length ? el("details", {}, el("summary", { textContent: "Earlier versions" }), el("ul", {}, ...old)) : null);
   }

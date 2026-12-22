@@ -49,3 +49,7 @@ Deno.test("a long unbroken word is split to fit the page", async () => {
   assert(lines.length > 1);
   for (const l of lines) assert(font.widthOfTextAtSize(l, 10) <= 200);
 });
+Deno.test("line breaks in the text stay line breaks, not question marks", async () => {
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+  assertEquals(wrap("The Barn\n1 Road\nHood River", font, 10, 500), ["The Barn", "1 Road", "Hood River"]);
+});

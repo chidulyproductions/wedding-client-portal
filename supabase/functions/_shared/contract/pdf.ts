@@ -47,9 +47,10 @@ function newPage(c: Ctx) {
 export function wrap(text: string, font: PDFFont, size: number, width: number): string[] {
   const out: string[] = [];
   const fits = (t: string) => font.widthOfTextAtSize(t, size) <= width;
-  for (const raw of winAnsi(text).split("\n")) {
+  // Split before winAnsi: it turns every control character, a line break included, into "?".
+  for (const raw of text.split("\n")) {
     let line = "";
-    for (let word of raw.split(" ")) {
+    for (let word of winAnsi(raw).split(" ")) {
       // A word wider than the line (a long email, a run of letters) is split by character.
       while (!fits(word)) {
         let cut = 1;
@@ -108,10 +109,12 @@ export async function buildContractPdf(o: {
 
   // Signature blocks
   c.y -= 10;
+  if (c.y < M + 150) newPage(c);  // the heading, signature and name stay on one page
   write(c, "AGREED TO BY: “THE ARTIST”", { font: c.bold });
   await drawSignature(c, o.artist.png);
   write(c, `${o.artist.name} / ${o.artist.date}`);
   write(c, "(an authorized signatory)", { size: 8, gap: 14 });
+  if (c.y < M + 150) newPage(c);
   write(c, "AGREED TO BY: “PURCHASER”", { font: c.bold });
   const portal = o.signers.filter((s) => s.method === "portal");
   if (!portal.length) {

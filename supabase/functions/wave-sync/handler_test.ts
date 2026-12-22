@@ -135,12 +135,12 @@ Deno.test("a failed PDF copy keeps the old modified time so the next pull retrie
   assertEquals("wave_modified_at" in saved, false);
 });
 
-Deno.test("the wedding date reaches the plan: balance due 7 days before", async () => {
+for (const [days, due] of [[7, "2057-05-29"], [30, "2057-05-06"]] as const) Deno.test(`the wedding's date and ${days} balance days reach the plan`, async () => {
   const rows: Record<string, unknown>[] = [];
   const { d } = deps({
-    getClient: async (id) => ({ id, name: "Ana & Ben", chosen_estimate_id: null, wedding_date: "2027-06-05" }),
+    getClient: async (id) => ({ id, name: "Ana & Ben", chosen_estimate_id: null, wedding_date: "2057-06-05", balance_days: days }),
     saveLine: async (_c, _id, row) => { rows.push(row); },
   });
   assertEquals((await handle(req({ clientId: CID, number: "270101" }), d)).status, 200);
-  assertEquals(rows.find((r) => r.kind === "balance")?.due_date, "2027-05-29");
+  assertEquals(rows.find((r) => r.kind === "balance")?.due_date, due);
 });

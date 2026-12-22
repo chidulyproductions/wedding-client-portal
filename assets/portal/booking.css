@@ -19,7 +19,6 @@
 .line .meta { font-size: .85rem; color: var(--gray); }
 .line .amount { font-size: 1.1rem; min-width: 110px; text-align: right; }
 .paid { color: var(--gray); }
-.fee { font-size: .85rem; color: var(--gray); margin-top: 20px; }
 .lead { border: 1px solid var(--accent); border-radius: 14px; padding: 24px; margin-top: 16px; }
 .lead h2 { margin-top: 0; }
 .section { margin-top: 32px; }

@@ -62,6 +62,31 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 - **Deleting a wedding leaves its `setup-files`** (as it already leaves `client-docs`). `admin-delete-client` should empty both folders. `storage-watch` now reports them as unreferenced. P3, S.
 - **One membership check instead of three.** `is_member`, `is_member_of_client` and `is_planner_of_client` repeat the same sign-in conditions with a different role. A shared `member_role_of_client()` would mean one place to change. P3, S. Deferred: it rewrites the functions every policy depends on, which is better as its own change than folded into the review fixes.
 
+## Contract v3 Follow-ups
+**Priority:** P1 | **Effort:** S
+**Depends on:** Chris
+
+- **Save the new contract terms** (admin, a wedding's Portal panel, Contract terms). Nothing can be issued until then.
+  The values are in the table in `docs/designs/contract-v3-review.md`.
+- **No admin control for a wedding's balance days** (P3, S): `clients.balance_days` is set by issuing a contract. Attaching a
+  paper contract that says 7 days leaves a new wedding at 30, and editing the balance line's date lasts only until the next
+  Wave pull. Deferred: every new contract is v3. Same review, smaller: a Wave pull running while Issue is pressed can put
+  the old date back until the next pull; and an admin tab left open across a deploy previews the old template but issues
+  the new one (send the previewed version and refuse a mismatch).
+- **Lawyer:** Chris may have an Oregon lawyer read v3 (said 2026-12-22). The questions are at the end of that file.
+- **Decide about couples holding an unsigned v2 contract:** reissue on v3 or leave it. Needs Chris's yes per wedding.
+
+## Move Invoicing Off Wave
+**Priority:** P2 | **Effort:** L
+**Depends on:** the plan being finished
+**Deferred because:** it came up during the contract review (2026-12-22) and is its own project.
+
+Chris wants to leave Wave. The portal relies on it: `wave-sync` fills estimates, payment lines and PDFs, the
+Booking page's pay links go to Wave, and contracts v1 and v2 name the "Wave Invoice". Chris approved
+the direction the same day: invoices made in the portal with Stripe for cards, for new bookings from February 1,
+2027. Open Wave invoices are paid off where they are, and Wave stays as a read-only record. Nothing is built; the
+plan is written in its own session (`docs/plans/leave-wave.md`).
+
 ## Wave Sync Follow-ups (from the Pull from Wave build, 2026-12-15)
 
 - **P2 · ~1 h · Pull every booked wedding's invoice nightly.** Today a pull happens when Chris presses the button, so a payment made in Wave shows on the Money page only after the next pull. A Supabase cron calling `wave-sync` for each estimate with `wave_kind = 'invoice'` would keep it current. Deferred: the button had to prove itself first.
@@ -75,7 +100,7 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 **Priority:** P1 | **Effort:** S each
 **Deferred because:** Chris's decisions, not code.
 
-- **Balance due date on new Wave invoices** (P3, S): decided 2026-12-17, the balance is due 7 days before the event. The two open invoices were changed in Wave the same day; set new invoices' due date that way too (a pull warns when it isn't).
+- **Balance due date on new Wave invoices** (P3, S): decided 2026-12-17, the balance was due 7 days before the event; since contract v3 (2026-12-22) it is 30 days for new bookings. The two open invoices were changed in Wave the same day; set new invoices' due date that way too (a pull warns when it isn't).
 - **Hilary & Sam:** they signed the older contract template. Attach their signed copy as a paper upload, or issue the 2026 contract?
 - **Non-Latin names in the PDF** (P2, S): the PDF uses the built-in Helvetica, which can't draw letters outside Western European (e.g. Vietnamese "ễ", Polish "Ł"); they print as "?". The stored contract text and its fingerprint keep the real letters. Fix: embed a Unicode font (e.g. Noto Sans) through `@pdf-lib/fontkit`. Needs a font file added to the repo, so deferred until a couple needs it.
 - **Uploaded signed copies are trusted as-is** (P3, S): a PDF uploaded through "Prefer paper?" counts as signed whatever it contains; Chris's email is the only prompt to check it. If that becomes a problem, add a "needs review" state shown in admin until Chris confirms it.
