@@ -5,3 +5,10 @@ export function decideMode({ status, hasSession, isMember, isAdmin = false }) {
   if (!hasSession) return "signin";
   return isMember || isAdmin ? "portal" : "no-access";
 }
+
+// Does the page get the portal menu? On an old open link only Chris does:
+// couples there have no other pages to go to, so nothing changes for them.
+export function showsMenu({ mode, hasSession, isAdmin }) {
+  if (mode === "portal") return true;
+  return mode === "legacy" && hasSession && isAdmin;
+}

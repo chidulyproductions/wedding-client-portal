@@ -1297,6 +1297,26 @@
       } catch (e) { console.log('Menu error:', e); }
     }
 
+    // On an open link the menu is for Chris only, so he is checked first and
+    // nothing is drawn for anyone else, signed in or not.
+    async function mountMenuIfAllowed() {
+      try {
+        let hasSession = brochureMode === 'portal';
+        let isAdmin = false;
+        if (!hasSession && sb) {
+          const { data: { session } } = await sb.auth.getSession();
+          hasSession = !!session;
+          if (session) {
+            const a = await sb.rpc('is_admin');
+            if (a.error) console.log('Menu error:', a.error);
+            isAdmin = !a.error && a.data === true;
+          }
+        }
+        const { showsMenu } = await import('/assets/portal/brochure-mode.js');
+        if (showsMenu({ mode: brochureMode, hasSession, isAdmin })) await mountBrochureNav();
+      } catch (e) { console.log('Menu error:', e); }
+    }
+
     async function checkLockStatus() {
       // Lock state now comes from wedding_status() inside resolveBrochureMode;
       // the old direct read of the clients table is no longer allowed.
@@ -3056,7 +3076,7 @@
         bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:10000;padding:10px 16px;text-align:center;font-family:var(--font-body);font-size:.9rem;color:#fff;background:#9b3b3b';
         document.body.append(bar);
       }
-      if (brochureMode === 'portal') mountBrochureNav();
+      mountMenuIfAllowed();
       initMakeSelectionLinks();
       initAudioControls();
       // The progress line appears only once the saved program is in. If the
