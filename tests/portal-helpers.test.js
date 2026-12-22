@@ -2,7 +2,7 @@
 // Covers the pure helpers in portal-helpers.js that spotify-selections.html loads.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl, adminViewUrl } = require('../portal-helpers.js');
+const { saveErrorMessage, momentProgress, progressLabel, esc, jsArg, safeHttpUrl, adminViewUrl, adminGate } = require('../portal-helpers.js');
 const vm = require('node:vm');
 
 test('saveErrorMessage: offline wins over whatever the error says', () => {
@@ -136,4 +136,27 @@ test('adminViewUrl: every active wedding opens its Home preview, portal on or of
 test('adminViewUrl: archived weddings keep the music page', () => {
   assert.equal(adminViewUrl({ id: 'c1', portal_on: false, deleted_at: '2026-01-01' }, '/music?x'), '/music?x');
   assert.equal(adminViewUrl({ id: 'c1', portal_on: true, deleted_at: '2026-01-01' }, '/music?x'), '/music?x');
+});
+
+test('adminGate: an admin gets the dashboard', () => {
+  assert.deepEqual(adminGate({ data: true, error: null }, 'chris@x.test', false), { show: 'dashboard' });
+});
+
+test('adminGate: any other account is told which one it is, never an empty client list', () => {
+  for (const data of [false, null, undefined, 'true']) {
+    const g = adminGate({ data, error: null }, 'planner@x.test', false);
+    assert.equal(g.show, 'login');
+    assert.match(g.message, /signed in as planner@x\.test/);
+    assert.match(g.message, /isn't an admin/);
+  }
+  assert.equal(adminGate({ data: false, error: null }, 'planner@x.test', true).show, 'login', 'account switched in another tab');
+  assert.doesNotMatch(adminGate({ data: false, error: null }, undefined, false).message, /undefined/);
+});
+
+test('adminGate: a failed check says so, and never closes an open dashboard', () => {
+  const g = adminGate({ data: null, error: { message: 'Failed to fetch' } }, 'chris@x.test', false);
+  assert.equal(g.show, 'login');
+  assert.match(g.message, /Refresh to try again/);
+  assert.doesNotMatch(g.message, /isn't an admin/);
+  assert.deepEqual(adminGate({ data: null, error: { message: 'x' } }, 'chris@x.test', true), { show: 'unchanged' });
 });

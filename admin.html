@@ -123,6 +123,8 @@
       letter-spacing: 0.05em;
     }
 
+    .topbar-welcome { font-size: 0.85rem; color: var(--muted); }
+
     .topbar-right {
       display: flex;
       align-items: center;
@@ -716,6 +718,7 @@
     <div class="topbar">
       <div class="topbar-brand">Chi Duly Productions — Admin</div>
       <div class="topbar-right">
+        <span class="topbar-welcome">Welcome Chris</span>
         <button class="logout-btn" onclick="adminLogout()">Sign Out</button>
         <button id="spotify-btn" class="action-btn" onclick="connectSpotify()" style="margin-left:12px;">Connect Spotify</button>
         <button class="action-btn" onclick="openTemplatePanel()" style="margin-left:12px;">To-do template</button>
@@ -780,16 +783,46 @@
         errEl.textContent = error.message;
         return;
       }
-      showDashboard();
+      openIfAdmin();
     }
 
     async function adminLogout() {
+      gateCheck++; // a check still in flight must not reopen the dashboard
       await sb.auth.signOut();
-      document.getElementById('admin-screen').style.display = 'none';
-      document.getElementById('login-screen').style.display = 'flex';
+      showLogin('');
     }
 
-    async function showDashboard() {
+    function showLogin(message) {
+      document.getElementById('admin-screen').style.display = 'none';
+      document.getElementById('login-screen').style.display = 'flex';
+      document.getElementById('login-error').textContent = message;
+      // The dialogs sit outside #admin-screen, so hiding it leaves them up, with
+      // a couple's payments and contract in them.
+      const portal = document.getElementById('portal-dialog');
+      if (portal?.open) portal.close();
+      closeSendModal();
+      document.getElementById('clients-container').innerHTML = '';
+    }
+
+    // Every sign-in, and every account change in another tab, comes through
+    // here. Only the newest check counts: a slow answer about the last account
+    // must not override the one just signed in.
+    let gateCheck = 0;
+    async function openIfAdmin() {
+      const mine = ++gateCheck;
+      const { data: { session } } = await sb.auth.getSession();
+      const res = await sb.rpc('is_admin');
+      if (mine !== gateCheck) return;
+      if (res.error) console.log('is_admin error:', res.error);
+      const isOpen = document.getElementById('admin-screen').style.display === 'block';
+      const gate = adminGate(res, session?.user?.email, isOpen);
+      // Coming back to the tab fires SIGNED_IN again. Reloading then would wipe
+      // a half-typed reply, so an open dashboard is left alone.
+      if (gate.show === 'dashboard') { if (!isOpen) showDashboard(); }
+      else if (gate.show === 'login') showLogin(gate.message);
+    }
+
+    function showDashboard() {
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('admin-screen').style.display = 'block';
       loadClients();
@@ -799,7 +832,10 @@
     // ── CHECK SESSION ──
     sb.auth.onAuthStateChange((event, session) => {
       if (session) {
-        showDashboard();
+        openIfAdmin();
+      } else if (event === 'SIGNED_OUT') { // also from another tab
+        gateCheck++;
+        showLogin('');
       }
     });
 
@@ -851,7 +887,12 @@
       if (toggleBtn) toggleBtn.textContent = showArchivedClients ? 'Hide Archived' : 'Show Archived';
       const { data, error } = await sb.from('clients').select('*').order('wedding_date');
 
-      if (error || !data?.length) {
+      if (error) {
+        console.log('Load clients error:', error);
+        container.innerHTML = '<div class="empty-state"><em>Your clients didn\'t load.</em>Refresh to try again.</div>';
+        return;
+      }
+      if (!data?.length) {
         container.innerHTML = '<div class="empty-state"><em>No clients yet.</em>Add your first client above.</div>';
         return;
       }

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { countdownLabel, countPickedMoments, daysUntil, musicCardLine, musicProgress, STANDARD_MOMENTS } from "../../assets/portal/moments.js";
+import { countdownLabel, countPickedMoments, daysUntil, musicCardLine, musicProgress, STANDARD_MOMENTS, welcomeLine } from "../../assets/portal/moments.js";
 
 Deno.test("counts real picks only", () => {
   const rows = [
@@ -73,4 +73,10 @@ Deno.test("STANDARD_MOMENTS matches the Music page's sectionProgramMap", async (
   const ids = [...block.matchAll(/'([a-z-]+)':\s*\{/g)].map((m) => m[1]);
   assertEquals([...STANDARD_MOMENTS].sort(), ids.sort());
   assertEquals(/class="music-section removed" id="section-ceremony-exit"/.test(html), true, "ceremony-exit is still the retired one");
+});
+
+Deno.test("welcomeLine: greets by the name Chris gave them, or not at all", () => {
+  assertEquals(welcomeLine("Danielle"), "Welcome Danielle");
+  assertEquals(welcomeLine("  Hilary "), "Welcome Hilary");
+  for (const none of [null, undefined, "", "  "]) assertEquals(welcomeLine(none), "");
 });
