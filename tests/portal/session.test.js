@@ -75,7 +75,10 @@ Deno.test("previewWedding gives a clients row the my_weddings shape", () => {
     locked: null, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana",
     email: "secret@x.test", portal_on: false };
   assertEquals(previewWedding(row), { client_id: "c9", client_key: "k", name: "Ana & Bo", wedding_date: "2027-05-15",
-    venue: "V", locked: false, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana", role: "couple" });
+    venue: "V", locked: false, stage: "booked", chosen_estimate_id: "e1", chosen_at: "t", chosen_by: "Ana", role: "couple",
+    open_music: true });
+  assertEquals(previewWedding({ ...row, portal_on: true }).open_music, false);
+  assertEquals(previewWedding({ ...row, portal_on: undefined }).open_music, false, "not read: assume the normal rules");
 });
 
 Deno.test("previewDecision: admin previews, others skip, errors are reported", () => {

@@ -1261,14 +1261,16 @@
       return mode;
     }
 
-    // The portal menu, in a strip above the brochure. A Home link goes up at
-    // once so the page is never a dead end; the rest follows the wedding's
-    // stage once my_weddings answers.
+    // The portal menu, in a strip above the brochure. One link goes up at once
+    // so the page is never a dead end; the rest follows the wedding's stage
+    // once my_weddings answers. On an open link the visitor is already known
+    // to be Chris, so that first link is Admin: Home would have no wedding.
     async function mountBrochureNav() {
       const strip = document.createElement('div'); strip.className = 'portal-nav-strip';
       const nav = document.createElement('nav'); nav.className = 'portal-nav';
       nav.setAttribute('aria-label', 'Your wedding');
       const home = document.createElement('a'); home.href = '/home'; home.textContent = 'Home';
+      if (brochureMode !== 'portal') { home.href = '/admin'; home.textContent = 'Admin'; }
       nav.append(home); strip.append(nav); document.body.prepend(strip);
       try {
         const { mountNav } = await import('/assets/portal/nav.js');
@@ -1283,7 +1285,7 @@
         home.href = '/admin'; home.textContent = 'Admin';
         const { previewWedding } = await import('/assets/portal/session.js');
         const c = await sb.from('clients')
-          .select('id, client_key, name, wedding_date, venue, locked, stage, chosen_estimate_id, chosen_at, chosen_by')
+          .select('id, client_key, name, wedding_date, venue, locked, stage, chosen_estimate_id, chosen_at, chosen_by, portal_on')
           .eq('client_key', getClientKey()).is('deleted_at', null).maybeSingle();
         if (c.error || !c.data) { if (c.error) console.log('Menu error:', c.error); return; }
         const pw = previewWedding(c.data);
