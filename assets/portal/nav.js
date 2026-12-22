@@ -15,9 +15,10 @@ const SECTIONS = [
 ];
 
 // May someone with this role open this section at this stage? A row without a
-// role (Chris's preview) is the couple's view.
-export function sectionAllowed({ stage, role = "couple" }, key) {
-  if (key === "home") return true;
+// role (Chris's preview) is the couple's view. openMusic is set only in Chris's
+// preview of a switched-off wedding (previewWedding in session.js).
+export function sectionAllowed({ stage, role = "couple", openMusic = false }, key) {
+  if (key === "home" || (key === "music" && openMusic)) return true;
   const s = SECTIONS.find((x) => x.key === key);
   const stages = s && (role === "couple" ? s.couple : role === "planner" ? s.planner : null);
   return !!stages && stages.includes(stage);
@@ -25,11 +26,11 @@ export function sectionAllowed({ stage, role = "couple" }, key) {
 
 // weddingId is set only when the person has more than one wedding, so each
 // page opens the same one. The music page picks its wedding by name and date.
-export function navItems({ stage, role = "couple", current, weddingId = null, music = null }) {
+export function navItems({ stage, role = "couple", openMusic = false, current, weddingId = null, music = null }) {
   const w = weddingId ? `?w=${encodeURIComponent(weddingId)}` : "";
   const items = [];
   for (const s of SECTIONS) {
-    if (!sectionAllowed({ stage, role }, s.key)) continue;
+    if (!sectionAllowed({ stage, role, openMusic }, s.key)) continue;
     let href;
     if (s.key === "music") {
       if (!music || !music.name || !music.date) continue;
@@ -67,6 +68,7 @@ export function navFor({ wedding, weddings, current, preview = false }) {
   return navItems({
     stage: wedding.stage,
     role: wedding.role,
+    openMusic: wedding.open_music,
     current,
     weddingId: weddingParam({ wedding, weddings, preview }),
     music: { name: wedding.name, date: wedding.wedding_date },

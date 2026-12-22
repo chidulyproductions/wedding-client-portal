@@ -49,6 +49,9 @@ export function previewWedding(row) {
     client_id: row.id, client_key: row.client_key, name: row.name, wedding_date: row.wedding_date,
     venue: row.venue, locked: !!row.locked, stage: row.stage, chosen_estimate_id: row.chosen_estimate_id,
     chosen_at: row.chosen_at, chosen_by: row.chosen_by, role: "couple",
+    // Switched off, the couple's open music link works whatever the stage, so
+    // Chris needs a way to it even while they are only quoted.
+    open_music: row.portal_on === false,
   };
 }
 

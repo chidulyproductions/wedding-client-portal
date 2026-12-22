@@ -51,7 +51,7 @@
   // Each card shows only when the person's menu has that section: a quoted
   // couple gets Booking, a booked one everything; a planner the same, plus
   // Setup while quoted.
-  const can = (key) => sectionAllowed({ stage: wedding.stage, role: wedding.role }, key);
+  const can = (key) => sectionAllowed({ stage: wedding.stage, role: wedding.role, openMusic: wedding.open_music }, key);
   const none = { data: [], error: null, count: 0 };
   const [estRes, payRes, conRes, todosRes, selRes, planRes, photoRes] = await Promise.all([
     can("booking") ? sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id) : none,

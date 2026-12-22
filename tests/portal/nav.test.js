@@ -122,3 +122,13 @@ Deno.test("guardTarget: who gets sent Home from a section, and where", () => {
   assertEquals(guardTarget({ stage: "booked", role: "boss" }, "booking"), "/home", "an unknown role gets Home only");
   assertEquals(homeUrl(), "/home");
 });
+
+Deno.test("a switched-off wedding's preview always has Music: its open link works at every stage", () => {
+  for (const stage of ["quoted", "booked", "closed"]) {
+    const wedding = { client_id: "c1", name: "Ana & Bo", wedding_date: "2027-05-15", stage, role: "couple", open_music: true };
+    const keys = navFor({ wedding, weddings: [wedding], current: "home", preview: true }).map((i) => i.key);
+    assertEquals(keys.includes("music"), true, stage);
+    assertEquals(keys.includes("todos"), stage === "booked", stage + ": only Music is opened up");
+  }
+  assertEquals(sectionAllowed({ stage: "quoted", role: "couple" }, "music"), false, "a couple's own rows are unchanged");
+});
