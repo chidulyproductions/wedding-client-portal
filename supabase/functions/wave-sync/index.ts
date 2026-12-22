@@ -29,7 +29,7 @@ Deno.serve((req) => handle(req, {
   isAdmin: (token) => isAdminToken(token, env),
 
   async getClient(id) {
-    const rows = await rest(`clients?select=id,name,wedding_date,chosen_estimate_id&id=${eq(id)}`);
+    const rows = await rest(`clients?select=id,name,wedding_date,balance_days,chosen_estimate_id&id=${eq(id)}`);
     return rows[0] ?? null;
   },
 

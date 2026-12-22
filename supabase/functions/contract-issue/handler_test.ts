@@ -6,9 +6,9 @@ const CLIENT = "00000000-0000-0000-0000-0000000000c1";
 // A 1×1 PNG standing in for Chris's saved Artist signature.
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 const terms: Terms = {
-  // v2 terms: the load-in, labor, music-due and free-days columns are left empty.
+  // v3 terms: the load-in, labor, music-due and free-days columns are left empty.
   version: 3, late_fee_pct: 1.5, load_in_hours: null, extra_labor_rate: null, music_due_days: null, timeline_due_days: 14,
-  damage_due_days: 30, cancel_free_days: null, cancel_refund_days: 14, cancel_full_days: 31, cancel_mid_pct: 50, reschedule_months: 12,
+  damage_due_days: 30, cancel_free_days: null, cancel_refund_days: 7, cancel_full_days: 90, balance_due_days: 30, refund_due_days: 60, cancel_mid_pct: 50, reschedule_months: 12,
   force_majeure_months: 12, artist_name: "Chris D.", artist_signature_path: "_artist/sig.png",
 };
 const fields = {
@@ -54,8 +54,8 @@ Deno.test("issue: renders, stores the PDF, calls admin_issue_contract", async ()
   const [fn, args] = calls.rpc[0];
   assertEquals(fn, "admin_issue_contract");
   assertEquals(args.p_terms_version, 3);
-  assertEquals(args.p_template_version, "wedding-2026-v2");
-  assert(String(args.p_body).includes("Within 14 days of signing this contract"), "v2 cancellation wording");
+  assertEquals(args.p_template_version, "wedding-2026-v3");
+  assert(String(args.p_body).includes("Within 7 days of signing this contract, if the event is 90 or more days away"), "v3 cancellation wording");
   assert(String(args.p_body).includes("dated December 15, 2026 by and between"), "contract date set by the server");
   assertEquals(String(args.p_sha).length, 64);
 });
@@ -69,6 +69,12 @@ Deno.test("issue: missing fields are named, nothing stored", async () => {
   const res = await handle(post({ action: "issue", clientId: CLIENT, fields: { ...fields, purchaser: "" } }), deps);
   assertEquals(res.status, 400);
   assertEquals((await res.json()).missing, ["purchaser"]);
+  assertEquals(calls.uploads.length + calls.rpc.length, 0);
+});
+Deno.test("issue: terms saved before v3 are refused until the new ones are filled in", async () => {
+  const { deps, calls } = fake({ latestTerms: async () => ({ ...terms, balance_due_days: null, refund_due_days: null }) });
+  const res = await handle(post({ action: "issue", clientId: CLIENT, fields }), deps);
+  assertEquals(res.status, 400);
   assertEquals(calls.uploads.length + calls.rpc.length, 0);
 });
 Deno.test("issue: no terms, no Artist signature, or its file is gone", async () => {

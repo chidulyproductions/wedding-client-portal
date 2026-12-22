@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  balanceAmount, formatUSD, lineAmount, markPaidChanges, moneyCardLine as cardLine, nextDue, orderLines,
-  packageLine, paymentPayload, safeHttpsUrl, shortDate,
+  balanceAmount, formatUSD, hasPartialPayment, lineAmount, markPaidChanges, moneyCardLine as cardLine, nextDue, orderLines,
+  packageLine, paidToDate, paymentPayload, safeHttpsUrl, shortDate,
 } from "../../assets/portal/money-logic.js";
 
 const lines = [
@@ -107,4 +107,27 @@ Deno.test("marking a blank balance paid freezes the amount it showed", () => {
   assertEquals(markPaidChanges(lines[0], lines, 5000, "2027-01-02"), { paid_on: "2027-01-02" });
   // no package chosen: nothing to freeze, so the amount stays blank
   assertEquals(markPaidChanges(lines[2], lines, null, "2027-09-20"), { paid_on: "2027-09-20" });
+});
+
+Deno.test("paidToDate: what a contract says was already paid", () => {
+  assertEquals(paidToDate(lines, 5000), { paid_to_date: "$2,500.00, received December 20, 2026", balance_due: "$2,500.00" });
+  const full = [{ kind: "balance", label: "Paid in full", amount: 5000, paid_on: "2026-12-10" }];
+  assertEquals(paidToDate(full, 5000), { paid_to_date: "$5,000.00, received December 10, 2026", balance_due: "$0.00" });
+  // Several payments are listed oldest first; a paid extra isn't part of the contract's fee.
+  const two = [{ ...lines[0] }, { ...lines[1], paid_on: "2027-03-01" }, { kind: "deposit", amount: 500, paid_on: "2026-11-01" }];
+  assertEquals(paidToDate(two, 5000), {
+    paid_to_date: "$500.00, received November 1, 2026; $2,500.00, received December 20, 2026", balance_due: "$2,000.00" });
+});
+Deno.test("paidToDate is empty when nothing is paid or no package is picked", () => {
+  const none = { paid_to_date: "", balance_due: "" };
+  assertEquals(paidToDate(lines.map((l) => ({ ...l, paid_on: null })), 5000), none);
+  assertEquals(paidToDate([], 5000), none);
+  assertEquals(paidToDate(lines, null), none);
+});
+Deno.test("a part payment leaves the paid line for Chris to type, never a wrong balance", () => {
+  const part = [lines[0], { ...lines[2], note: "$1,000.00 paid so far" }];
+  assertEquals(hasPartialPayment(part), true);
+  assertEquals(paidToDate(part, 5000), { paid_to_date: "", balance_due: "" });
+  assertEquals(hasPartialPayment(lines), false);
+  assertEquals(hasPartialPayment([{ ...lines[0], note: "$1,000.00 paid so far" }]), false); // paid since
 });

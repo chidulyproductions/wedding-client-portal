@@ -4,9 +4,10 @@
 // site's assets, under contract/.
 import { TEMPLATE_2026_V1 } from "./template-2026-v1.js";
 import { TEMPLATE_2026_V2 } from "./template-2026-v2.js";
+import { TEMPLATE_2026_V3 } from "./template-2026-v3.js";
 
-export const TEMPLATES = { [TEMPLATE_2026_V1.version]: TEMPLATE_2026_V1, [TEMPLATE_2026_V2.version]: TEMPLATE_2026_V2 };
-export const CURRENT_TEMPLATE = TEMPLATE_2026_V2.version;
+export const TEMPLATES = Object.fromEntries([TEMPLATE_2026_V1, TEMPLATE_2026_V2, TEMPLATE_2026_V3].map((t) => [t.version, t]));
+export const CURRENT_TEMPLATE = TEMPLATE_2026_V3.version;
 
 export const FIELDS = [
   { key: "contract_date", label: "Contract date (set on Issue)" },
@@ -16,12 +17,14 @@ export const FIELDS = [
   { key: "place_2", label: "Place, line 2", optional: true },
   { key: "place_3", label: "Place, line 3", optional: true },
   { key: "event_date", label: "Date" },
-  { key: "performance_window", label: "Performance window" },
+  { key: "performance_window", label: "Performance window (include an end time)" },
   { key: "purchaser_contact", label: "Purchaser email / phone" },
   { key: "day_of_contact", label: "Day-of contact" },
   { key: "guest_count", label: "Approximate guest count" },
-  { key: "wave_invoice_no", label: "Wave estimate / invoice no." },
+  { key: "wave_invoice_no", label: "Estimate / invoice no." },
   { key: "total_fee", label: "Total fee" },
+  { key: "paid_to_date", label: "Paid to date", optional: true },
+  { key: "balance_due", label: "Balance due, with Paid to date", optional: true },
   { key: "travel_from", label: "Airfare from" },
   { key: "travel_to", label: "Airfare to" },
   { key: "travel_cap", label: "Transportation cap" },
@@ -36,10 +39,12 @@ export const TERM_FIELDS = [
   { key: "music_due_days", label: "Music selections due (days before)", kind: "int" },
   { key: "timeline_due_days", label: "Final timeline due (days before)", kind: "int" },
   { key: "damage_due_days", label: "Damage payment due (days after invoice)", kind: "int" },
+  { key: "balance_due_days", label: "Balance due (days before the event)", kind: "int" },
   { key: "cancel_free_days", label: "Cancel: nothing more owed at this many days or more", kind: "int" },
   { key: "cancel_refund_days", label: "Cancel: full refund within this many days of signing", kind: "int" },
-  { key: "cancel_full_days", label: "Cancel: 100% owed at fewer than this many days before the event", kind: "int" },
+  { key: "cancel_full_days", label: "Cancel: 100% owed at fewer than this many days before the event (also the cutoff for a full refund and a free date change)", kind: "int" },
   { key: "cancel_mid_pct", label: "Cancel: % owed in between", kind: "pct" },
+  { key: "refund_due_days", label: "Refunds paid within (days)", kind: "int" },
   { key: "reschedule_months", label: "Reschedule window (months)", kind: "int" },
   { key: "force_majeure_months", label: "Force majeure window (months)", kind: "int" },
   { key: "artist_name", label: "Your printed name (Artist block)", kind: "text" },
@@ -70,7 +75,8 @@ export function termsProblem(template, terms) {
     if (!Number.isFinite(n) || n < 0) return `${f.label}: enter a number, 0 or more.`;
     if (f.kind === "int" && !Number.isInteger(n)) return `${f.label}: a whole number, please.`;
     if (f.kind === "pct" && n > 100) return `${f.label}: between 0 and 100.`;
-    if (["cancel_refund_days", "cancel_full_days", "cancel_free_days", "damage_due_days", "reschedule_months", "force_majeure_months"].includes(f.key) && n === 0) {
+    if (f.key === "balance_due_days" && n > 365) return `${f.label}: 365 or fewer.`;
+    if (["cancel_refund_days", "cancel_full_days", "cancel_free_days", "damage_due_days", "balance_due_days", "refund_due_days", "reschedule_months", "force_majeure_months"].includes(f.key) && n === 0) {
       return `${f.label}: more than 0.`;
     }
   }
@@ -82,7 +88,8 @@ export function termsProblem(template, terms) {
 
 export class MissingFieldsError extends Error {
   constructor(keys) {
-    super(`Fill in: ${keys.join(", ")}`);
+    // The admin page shows this message, so it names fields the way the form does.
+    super(`Fill in: ${keys.map((k) => [...FIELDS, ...TERM_FIELDS].find((f) => f.key === k)?.label ?? k).join(", ")}`);
     this.name = "MissingFieldsError";
     this.keys = keys;
   }
@@ -90,6 +97,10 @@ export class MissingFieldsError extends Error {
 
 const money = (n) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n));
 const blank = (v) => v === null || v === undefined || String(v).trim() === "";
+const none = (v) => blank(v) || /^n\/?a$/i.test(String(v).trim());
+// A template line starting {{?a,b}} is optional: it goes away when every field
+// it names is blank or N/A, and needs all of them when any is filled in.
+const OPTIONAL_LINE = /^\{\{\?([\w,]+)\}\}/;
 
 function termText(f, v) {
   if (f.kind === "pct") return `${Number(v)}%`;
@@ -100,10 +111,16 @@ function termText(f, v) {
 export function renderContract(template, fields, terms) {
   const values = {};
   const missing = [];
+  const source = template.text.split("\n");
+  const groups = source.map((l) => OPTIONAL_LINE.exec(l)?.[1].split(",")).filter(Boolean);
+  const grouped = new Set(groups.flat());
   for (const f of FIELDS) {
     const v = fields?.[f.key];
-    if (blank(v)) { if (!f.optional) missing.push(f.key); values[f.key] = ""; }
+    if (blank(v)) { if (!f.optional && !grouped.has(f.key)) missing.push(f.key); values[f.key] = ""; }
     else values[f.key] = String(v).trim();
+  }
+  for (const g of groups) {
+    if (!g.every((k) => none(values[k]))) missing.push(...g.filter((k) => none(values[k])));
   }
   for (const f of termFieldsFor(template)) {
     const v = terms?.[f.key];
@@ -112,7 +129,10 @@ export function renderContract(template, fields, terms) {
   }
   if (!blank(terms?.cancel_free_days)) values.cancel_mid_to = String(Number(terms.cancel_free_days) - 1);
   if (missing.length) throw new MissingFieldsError(missing);
-  const lines = template.text.split("\n").flatMap((line) => {
+  const lines = source.flatMap((raw) => {
+    const group = OPTIONAL_LINE.exec(raw);
+    if (group && group[1].split(",").every((k) => none(values[k]))) return [];
+    const line = raw.replace(OPTIONAL_LINE, "");
     const optional = /^\{\{(\w+)\?\}\}$/.exec(line.trim());
     if (optional) return values[optional[1]] ? [values[optional[1]]] : [];  // an empty optional line goes away
     return [line.replace(/\{\{(\w+)\??\}\}/g, (_, k) => values[k] ?? "")];
@@ -122,6 +142,17 @@ export function renderContract(template, fields, terms) {
 
 const longDate = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
+// What the form shows when a contract is reissued: the last contract's fields, but the
+// fee, what's paid and the invoice number come from the wedding as it is now. A blank
+// one never replaces what Chris typed.
+export function reissueFields(saved, defaults) {
+  if (!saved || !Object.keys(saved).length) return defaults;
+  const now = {};
+  if (!blank(defaults.total_fee)) now.total_fee = defaults.total_fee;
+  if (!blank(defaults.wave_invoice_no)) now.wave_invoice_no = defaults.wave_invoice_no;
+  if (!blank(defaults.paid_to_date)) Object.assign(now, { paid_to_date: defaults.paid_to_date, balance_due: defaults.balance_due });
+  return { ...saved, ...now };
+}
 export function contractFieldDefaults({ wedding, chosen, planner }) {
   return {
     contract_date: "",

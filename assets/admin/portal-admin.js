@@ -190,7 +190,7 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
     el("h3", { textContent: "Venue" }), venue, saveVenue,
     ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], status, refresh, waveFlash,
       reopen: (flash) => window.openPortalPanel(clientId, flash) }),
-    ...contractSections({ sb, el, note, client, clientId, estimates: estimates || [], refresh }),
+    ...contractSections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], refresh }),
     el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, newRole, addMember,
     el("h3", { textContent: "To-dos" }), ...todoRows,
     el("div", {}, tBody, tOwner, el("label", {}, tPrivate, " private"), tDue, addTodo),

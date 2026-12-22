@@ -25,13 +25,13 @@
     <button class="btn" id="addonSend">Send to Chris</button>
   </section>
   <section class="section" id="contract" hidden><h2>Your contract</h2><div id="contractBody"></div></section>
-  <section class="section" id="money" hidden><h2 id="moneyTitle">Payments</h2><div id="lines"></div><p class="fee" id="fee"></p></section>
+  <section class="section" id="money" hidden><h2 id="moneyTitle">Payments</h2><div id="lines"></div></section>
   <p class="msg" id="msg" role="status" aria-live="polite"></p>
 </main>
 <script type="module">
   import { requireWedding, signOut } from "/assets/portal/session.js";
   import { SUPABASE_URL } from "/assets/portal/config.js";
-  import { CARD_FEE_NOTE, formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
+  import { formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
   import { canChoose, chosenEstimate, lineItems, visibleEstimates } from "/assets/portal/estimates-logic.js";
   import { addonStatusLine, bookingPhase, canSignContract, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
   import { contractBlocks, sha256Hex } from "/assets/contract/render.js";
@@ -283,7 +283,6 @@
       }
       linesBox.append(row);
     }
-    document.getElementById("fee").textContent = CARD_FEE_NOTE;
   }
   // Estimate layout order: estimate, add-on box, contract, deposit (the DOM order above).
   // Invoice layout order: invoice, add-on box, payments, contract.

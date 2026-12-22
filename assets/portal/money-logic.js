@@ -1,9 +1,6 @@
 // Money page and card arithmetic. Pure, so it can be tested; the database
 // holds the truth and Chris marks lines paid.
 
-export const CARD_FEE_NOTE =
-  "Card processing fees aren't charged at checkout. They're added to the final balance invoice, due 7 days before the event.";
-
 const KINDS = ["deposit", "balance", "extra"];
 
 function num(v) {
@@ -57,6 +54,27 @@ export function markPaidChanges(line, lines, chosenTotal, day) {
     if (amount !== null) return { paid_on: day, amount };
   }
   return { paid_on: day };
+}
+
+// A Wave pull notes a part payment on the unpaid line ("$500.00 paid so far"), not
+// as an amount, so the payment lines can't say what is really owed.
+export function hasPartialPayment(lines) {
+  return lines.some((l) => l.kind !== "extra" && !l.paid_on && /paid so far/i.test(l.note || ""));
+}
+// What a contract says was paid before it was issued, for a couple who paid
+// first. Extras are charged on their own, so they aren't part of the fee.
+export function paidToDate(lines, chosenTotal) {
+  if (hasPartialPayment(lines)) return { paid_to_date: "", balance_due: "" };
+  const fee = lines.filter((l) => l.kind !== "extra");
+  const paid = fee.filter((l) => l.paid_on && lineAmount(l, fee, chosenTotal) !== null)
+    .sort((a, b) => a.paid_on.localeCompare(b.paid_on));
+  if (num(chosenTotal) === null || !paid.length) return { paid_to_date: "", balance_due: "" };
+  const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const sum = paid.reduce((s, l) => s + lineAmount(l, fee, chosenTotal), 0);
+  return {
+    paid_to_date: paid.map((l) => `${formatUSD(lineAmount(l, fee, chosenTotal))}, received ${day(l.paid_on)}`).join("; "),
+    balance_due: formatUSD(Math.max(0, round2(num(chosenTotal) - sum))),
+  };
 }
 
 export function lineAmount(line, lines, chosenTotal) {
