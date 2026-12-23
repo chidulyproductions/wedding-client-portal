@@ -166,7 +166,7 @@ export function contractFieldDefaults({ wedding, chosen, planner }) {
     purchaser_contact: wedding?.email ?? "",
     day_of_contact: planner ? [planner.display_name, planner.email].filter(Boolean).join(", ") : "",
     guest_count: "",
-    wave_invoice_no: chosen?.wave_number ?? "",
+    wave_invoice_no: chosen?.number ?? chosen?.wave_number ?? "",
     total_fee: chosen && chosen.total !== null && chosen.total !== undefined ? money(chosen.total) : "",
     travel_from: "N/A",
     travel_to: "N/A",

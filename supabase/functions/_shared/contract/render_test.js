@@ -56,6 +56,7 @@ Deno.test("defaults come from the wedding and the package", () => {
   assertEquals(d.event_date, "June 5, 2027");
   assertEquals(d.total_fee, "$4,000.00");
   assertEquals(d.wave_invoice_no, "123456");
+  assertEquals(contractFieldDefaults({ chosen: { total: 1, number: "CD-570605-P", wave_number: null } }).wave_invoice_no, "CD-570605-P");
   assertEquals(d.day_of_contact, "Pat, pat@test.invalid");
   assertEquals(d.place_1, "Test Lodge");
   assertEquals(d.travel_cap, "N/A");

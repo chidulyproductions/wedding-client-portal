@@ -4,9 +4,12 @@
 .package { border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 8px; }
 .package.chosen { border-color: var(--accent); }
 .package .total { font-size: 1.6rem; }
+.package .expired { color: var(--accent); }
+.meta summary { cursor: pointer; }
+.notes { white-space: pre-line; margin: 6px 0 0; }
 .package .meta { font-size: .9rem; color: var(--gray); }
 .package .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
-/* Line items from Wave: name and amount on one row, the detail under it. */
+/* Line items: name and amount on one row, the detail under it. */
 .items { list-style: none; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--border); }
 .items li { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .items .row { display: flex; justify-content: space-between; gap: 12px; }

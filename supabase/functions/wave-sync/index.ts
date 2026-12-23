@@ -40,7 +40,7 @@ Deno.serve((req) => handle(req, {
 
   async load(clientId) {
     const [estimates, payments] = await Promise.all([
-      rest(`estimates?select=id,label,total,deposit,sort,pdf_path,wave_id,wave_kind,wave_modified_at&client_id=${eq(clientId)}`),
+      rest(`estimates?select=id,label,total,deposit,sort,pdf_path,wave_id,wave_kind,wave_modified_at,number,kind&client_id=${eq(clientId)}`),
       rest(`payments?select=id,kind,label,amount,due_date,paid_on,note,wave_url,wave_id,sort&client_id=${eq(clientId)}`),
     ]);
     return { estimates, payments };

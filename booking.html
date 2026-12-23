@@ -32,7 +32,9 @@
   import { requireWedding, signOut } from "/assets/portal/session.js";
   import { SUPABASE_URL } from "/assets/portal/config.js";
   import { formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
-  import { canChoose, chosenEstimate, lineItems, visibleEstimates } from "/assets/portal/estimates-logic.js";
+  import { canChoose, chosenEstimate, visibleEstimates } from "/assets/portal/estimates-logic.js";
+  import { coupleSees, docNumber, isExpired, isInvoice, lineItems, longDate } from "/assets/estimate/doc.js";
+  import { openEstimatePdf } from "/assets/portal/estimate-pdf.js";
   import { addonStatusLine, bookingPhase, canSignContract, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
   import { contractBlocks, sha256Hex } from "/assets/contract/render.js";
   import { signaturePad } from "/assets/portal/signature-pad.js";
@@ -59,7 +61,8 @@
     say("Your booking didn't load. Refresh to try again.", true);
     throw eRes.error || pRes.error || cRes.error;
   }
-  const estimates = eRes.data, payments = pRes.data;
+  // Chris's preview can read drafts; show what the couple sees.
+  const estimates = eRes.data.filter(coupleSees), payments = pRes.data;
   const contract = (cRes.data || [])[0] || null;
   const chosen = chosenEstimate(estimates, wedding.chosen_estimate_id);
   const total = chosen ? Number(chosen.total) : null;
@@ -73,6 +76,12 @@
   }
   const pdfButton = (path, text = "View PDF") => path
     ? h("button", { className: "btn-quiet", textContent: text, onclick: () => openPdf(path) }) : null;
+  // A package made in the portal has its PDF built when it is opened; others have a stored file.
+  const estimatePdfButton = (e) => e?.number
+    ? h("button", { className: "btn-quiet", textContent: "View PDF", onclick: async () => { const err = await openEstimatePdf(e.id, freshToken); if (err) say(err, true); } })
+    : pdfButton(e?.pdf_path);
+  const notes = (e) => e?.memo
+    ? h("details", { className: "meta" }, h("summary", { textContent: "Notes" }), h("p", { className: "notes", textContent: e.memo })) : null;
 
   function itemList(e) {
     const { items, discounts, subtotal } = lineItems(e);
@@ -94,8 +103,10 @@
   const lead = document.getElementById("lead");
   const intro = document.getElementById("intro");
   if (phase === "estimate") {
-    const choosing = canChoose(wedding.stage) && !preview;
-    let showAll = canChoose(wedding.stage) && !chosen;
+    // Once Chris has made a package the invoice, the choice is settled.
+    const open = canChoose(wedding.stage) && !estimates.some((e) => e.kind === "invoice");
+    const choosing = open && !preview;
+    let showAll = open && !chosen;
     const draw = () => {
       lead.replaceChildren();
       // Booked without a pick (Chris hasn't recorded one): show every package rather than an empty card.
@@ -106,11 +117,12 @@
       const grid = h("div", { className: "packages" });
       for (const e of shown) {
         const isPick = chosen && e.id === chosen.id;
-        const actions = h("div", { className: "actions" }, pdfButton(e.pdf_path));
-        if (showAll && choosing && !isPick) {
+        const expired = isExpired(e);
+        const actions = h("div", { className: "actions" }, estimatePdfButton(e));
+        if (showAll && choosing && !isPick && !expired) {
           actions.append(h("button", { className: "btn", textContent: "Choose this package", onclick: async (ev) => {
             ev.target.disabled = true; say("Saving your choice…");
-            const { error } = await sb.rpc("choose_estimate", { p_estimate_id: e.id });
+            const { error } = await sb.rpc("choose_estimate", { p_estimate_id: e.id, ...(e.number ? { p_revision: e.revision } : {}) });
             if (error) { ev.target.disabled = false; return say(error.message || "Couldn't save your choice, try again.", true); }
             fetch(`${SUPABASE_URL}/functions/v1/notify-pick`, { method: "POST",
               headers: { "Content-Type": "application/json", Authorization: "Bearer " + await freshToken() },
@@ -121,10 +133,14 @@
         grid.append(h("div", { className: "package" + (isPick ? " chosen" : "") },
           h("h2", { textContent: e.label }), itemList(e),
           h("div", { className: "total", textContent: formatUSD(e.total) }),
-          h("div", { className: "meta", textContent: `Deposit ${formatUSD(e.deposit)}` }), actions));
+          h("div", { className: "meta", textContent: `Deposit ${formatUSD(e.deposit)}` }),
+          e.number ? h("div", { className: "meta", textContent: isInvoice(e) ? `Invoice #${e.number}` : `Estimate #${e.number}` }) : null,
+          e.number && !isInvoice(e) ? h("div", { className: expired ? "meta expired" : "meta",
+            textContent: expired ? `Expired ${longDate(e.expires_on)}. Ask Chris for a new one.` : `Good until ${longDate(e.expires_on)}` }) : null,
+          notes(e), actions));
       }
       lead.append(grid);
-      if (chosen && canChoose(wedding.stage) && !preview && estimates.length > 1) {
+      if (chosen && choosing && estimates.length > 1) {
         lead.append(h("button", { className: "btn-quiet", textContent: showAll ? "Show only my package" : "Change package",
           onclick: () => { showAll = !showAll; draw(); } }));
       }
@@ -138,12 +154,12 @@
     const pay = open && safeHttpsUrl(open.wave_url) && !preview && (openAmt === null || openAmt > 0)
       ? h("a", { className: "btn", textContent: "Pay on Wave", href: safeHttpsUrl(open.wave_url), target: "_blank", rel: "noopener noreferrer" }) : null;
     lead.append(h("div", { className: "lead" },
-      h("h2", { textContent: chosen?.wave_kind === "invoice" && chosen.wave_number ? `Invoice #${chosen.wave_number}` : (chosen?.label || "Your package") }),
+      h("h2", { textContent: isInvoice(chosen) && docNumber(chosen) ? `Invoice #${docNumber(chosen)}` : (chosen?.label || "Your package") }),
       chosen ? itemList(chosen) : null,
       h("div", { className: "total", textContent: chosen ? formatUSD(chosen.total) : "" }),
       h("div", { className: "meta", textContent: `Paid so far ${formatUSD(paid)}` }),
       open ? h("div", { className: "meta", textContent: `${open.label} ${openAmt === null ? "amount to come" : formatUSD(openAmt)}${open.due_date ? ` due ${shortDate(open.due_date)}` : ""}` }) : h("div", { className: "meta", textContent: "Paid in full. Thank you!" }),
-      h("div", { className: "actions" }, pay, pdfButton(chosen?.pdf_path))));
+      notes(chosen), h("div", { className: "actions" }, pay, estimatePdfButton(chosen))));
   }
 
   // ── Add-ons (both layouts) ──
@@ -279,6 +295,7 @@
       const link = safeHttpsUrl(l.wave_url);
       if (!l.paid_on && !preview) {
         if (l.kind === "deposit" && blockDeposit) row.append(h("div", { className: "waiting", textContent: canSignContract(wedding.role) ? "Sign your contract first, then pay your deposit here." : "The deposit can be paid here once the couple signs the contract." }));
+        else if (chosen?.kind === "invoice" && !link && a > 0) row.append(h("div", { className: "waiting", textContent: "Ask Chris how to pay." }));
         else if (link && (a === null || a > 0)) row.append(h("a", { className: "btn", textContent: "Pay on Wave", href: link, target: "_blank", rel: "noopener noreferrer" }));
       }
       linesBox.append(row);

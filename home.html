@@ -23,6 +23,7 @@
   import { countdownLabel, daysUntil, musicCardLine, musicProgress, welcomeLine } from "/assets/portal/moments.js";
   import { coupleVisible, groupTodos, openCount } from "/assets/portal/todos-logic.js";
   import { bookingCardLine } from "/assets/portal/booking-logic.js";
+  import { coupleSees } from "/assets/estimate/doc.js";
   import { mountNav, sectionAllowed, weddingParam } from "/assets/portal/nav.js";
   import { setupAccess, setupCardLine } from "/assets/portal/setup-logic.js";
 
@@ -65,7 +66,7 @@
   const can = (key) => sectionAllowed({ stage: wedding.stage, role: wedding.role, openMusic: wedding.open_music }, key);
   const none = { data: [], error: null, count: 0 };
   const [estRes, payRes, conRes, todosRes, selRes, planRes, photoRes] = await Promise.all([
-    can("booking") ? sb.from("estimates").select("id, label, total").eq("client_id", wedding.client_id) : none,
+    can("booking") ? sb.from("estimates").select("id, label, total, number, published_at").eq("client_id", wedding.client_id) : none,
     can("booking") ? sb.from("payments").select("*").eq("client_id", wedding.client_id) : none,
     can("booking") ? sb.rpc("my_contract", { p_client_id: wedding.client_id }) : none,
     can("todos") ? sb.from("todos").select("*").eq("client_id", wedding.client_id) : none,
@@ -77,7 +78,7 @@
   // Cards appear only when they have something in them.
   // One Booking card whose line is the next step (sign, pay, or all done).
   if (can("booking") && !estRes.error && !payRes.error && !conRes.error) {
-    const line = bookingCardLine({ stage: wedding.stage, estimates: estRes.data, chosenId: wedding.chosen_estimate_id,
+    const line = bookingCardLine({ stage: wedding.stage, estimates: estRes.data.filter(coupleSees), chosenId: wedding.chosen_estimate_id,
       payments: payRes.data, contract: (conRes.data || [])[0] || null, role: wedding.role });
     if (line) cards.append(card(`/booking${qs}`, "Booking", line));
   }
