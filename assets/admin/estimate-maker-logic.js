@@ -33,8 +33,8 @@ export function editDoc(e) {
 const isHalf = (deposit, total) => Math.abs(Number(deposit) - Number(total) / 2) < 0.006;
 
 // Chris's courtesy discount: a minus line for the same amount, right under the item.
-export function courtesyLine(item) {
-  const amount = Math.round((Number(item.qty) || 0) * (Number(item.unitPrice) || 0) * 100) / 100;
+// amount: what that line comes to on the package, so the two always cancel out.
+export function courtesyLine(item, amount) {
   return { name: "discount", description: `${item.name || "Item"} (complimentary)`, qty: 1, unitPrice: amount ? -amount : 0 };
 }
 

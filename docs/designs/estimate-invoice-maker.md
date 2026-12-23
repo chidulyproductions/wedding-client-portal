@@ -34,18 +34,19 @@ The "locked price" note used on the two newest quotes is a promise, so it isn't 
 4. **Make this the invoice.** It becomes the wedding's one invoice, the package is set as chosen, and the deposit
    and balance lines are made. The deposit is due on the expiration date (contract v3, section 3), the balance on the
    contract's day. The other packages can no longer be chosen.
-5. **Add-ons.** Chris edits the invoice. The balance follows. A paid deposit doesn't move. If the balance is already
+5. **Add-ons.** Chris edits the invoice. An unpaid balance is always worked out from the total, so it follows. The deposit
+   line moves only when the deposit or expiration date is edited, and never once it is paid or split in two. If the balance is already
    paid, Chris adds an extra line for the difference, and the panel says so.
-6. **Back to estimate** undoes step 4 while nothing has been paid.
+6. **Back to estimate** undoes step 4 while nothing has been paid. Every unpaid deposit and balance line goes, typed ones too.
 
 ## Decisions
 
 - **The database adds up the total**, from the lines and discounts, on every write. The page never sends one.
 - **The number is given by the database**, once, and never changes, even if the package is renamed or the wedding moves.
-  A number that is taken, or is written in a contract, gets a digit: `CD-271016-B2`.
+  A number that is taken, was ever shown to a couple, or is written in a contract gets a digit: `CD-271016-B2`.
 - **The PDF is made when it is opened** (`estimate-pdf`), from the rows the person opening it is allowed to read. There
   is no stored copy to go stale after an edit, a payment or a new wedding date, and no draft file for a couple to find.
-- **One tool per wedding.** A portal invoice is refused where there is a Wave invoice or Wave payment line, and pulling a
+- **One tool per wedding.** A portal invoice is refused where there is a Wave invoice, a Wave payment line or a Wave pay link, and pulling a
   Wave invoice is refused where there is a portal one. Old Wave weddings are untouched.
 - **An invoice can't be deleted**, only turned back into an estimate, and only while nothing is paid. Deleting the whole
   wedding still works.
@@ -58,9 +59,10 @@ The "locked price" note used on the two newest quotes is a promise, so it isn't 
 - `estimates` gains `number`, `kind` (estimate or invoice), `subhead`, `memo`, `issued_on`, `expires_on`,
   `published_at`, `revision`. All empty on typed and Wave rows, which behave as before. A row has a `number` or a
   `wave_id`, never both.
-- `price_list_items`, `package_templates`: admin only.
+- `price_list_items`, `package_templates`: admin only. `used_estimate_numbers`: numbers couples have seen, for the database only.
 - `save_portal_estimate`, `publish_portal_estimate`, `make_portal_invoice`, `unmake_portal_invoice`: admin only.
-- `choose_estimate` also refuses drafts, expired packages, and any change once there is a portal invoice.
+- `choose_estimate` also refuses drafts, expired packages, a version older than the current one, and any change once there
+  is a portal invoice. While there is one, nobody can change the chosen package (`keep_invoice_chosen`).
 
 ## Not in this slice
 

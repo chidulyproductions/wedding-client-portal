@@ -122,7 +122,7 @@
         if (showAll && choosing && !isPick && !expired) {
           actions.append(h("button", { className: "btn", textContent: "Choose this package", onclick: async (ev) => {
             ev.target.disabled = true; say("Saving your choice…");
-            const { error } = await sb.rpc("choose_estimate", { p_estimate_id: e.id });
+            const { error } = await sb.rpc("choose_estimate", { p_estimate_id: e.id, ...(e.number ? { p_revision: e.revision } : {}) });
             if (error) { ev.target.disabled = false; return say(error.message || "Couldn't save your choice, try again.", true); }
             fetch(`${SUPABASE_URL}/functions/v1/notify-pick`, { method: "POST",
               headers: { "Content-Type": "application/json", Authorization: "Bearer " + await freshToken() },

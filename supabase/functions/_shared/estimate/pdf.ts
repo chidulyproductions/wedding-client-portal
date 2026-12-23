@@ -94,7 +94,7 @@ export async function buildEstimatePdf(e: Doc, wedding: Wedding, lines: Line[]):
   sum("Total", usd(e.total), bold);
   if (isInvoice(e)) {
     const m = invoiceMoney(e.total, lines);
-    for (const x of m.extras) sum(`Added: ${x.label}`, usd(x.amount));
+    if (m.added) sum("Added since", usd(m.added));
     for (const p of m.paid) sum(`${p.label}, paid ${longDate(p.date)}`, `-${usd(p.amount)}`);
     for (const d of m.due) sum(`${d.label}${d.date ? `, due ${longDate(d.date)}` : ", due"}`, usd(d.amount));
     sum("Amount left to pay", usd(m.left), bold);

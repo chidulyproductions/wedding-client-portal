@@ -24,8 +24,8 @@ Deno.test("editing keeps the dates and a typed deposit", () => {
   assertEquals(editDoc({ ...pro, total: 10.01, deposit: 5.01 }).deposit, null);
 });
 Deno.test("courtesy discount is the item's amount, taken off", () => {
-  assertEquals(courtesyLine({ name: "uplights", qty: 8, unitPrice: 40 }), { name: "discount", description: "uplights (complimentary)", qty: 1, unitPrice: -320 });
-  assertEquals(courtesyLine({ name: "", qty: null, unitPrice: null }).unitPrice, 0);
+  assertEquals(courtesyLine({ name: "uplights" }, 320), { name: "discount", description: "uplights (complimentary)", qty: 1, unitPrice: -320 });
+  assertEquals(courtesyLine({ name: "" }, 0).unitPrice, 0);
 });
 Deno.test("formNumber never turns a blank or junk into 0", () => {
   assertEquals([formNumber(""), formNumber("abc"), formNumber("0"), formNumber("-40.5"), formNumber(null)], [null, null, 0, -40.5, null]);

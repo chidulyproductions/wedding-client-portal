@@ -162,6 +162,82 @@ insert into public.contracts (client_id, source, status, fields) values
 set local role authenticated; select pg_temp.chris();
 select is((public.save_portal_estimate('00000000-0000-0000-0000-0000000000c1', null, pg_temp.doc('Advanced', pg_temp.items(10), 5), null)).number, 'CD-570605-A2', 'a number in a contract is taken');
 
+-- ── The lines keep up with the invoice (found in review, 2026-12-22) ──
+reset role;
+insert into public.clients (id, name, wedding_date, email, portal_on, stage, balance_days)
+select ('00000000-0000-0000-0000-0000000000d' || n)::uuid, 'W' || n, ('2057-09-0' || n)::date, 'w' || n || '@test.invalid', true, 'quoted', 30 from generate_series(1, 5) n;
+insert into public.client_members (client_id, email, display_name) values ('00000000-0000-0000-0000-0000000000d5', 'ana@test.invalid', 'Ana');
+set local role authenticated; select pg_temp.chris();
+create function pg_temp.w(n int) returns uuid language sql as $$ select ('00000000-0000-0000-0000-0000000000d' || n)::uuid $$;
+create function pg_temp.new_shown(n int, p numeric, d numeric) returns void language plpgsql as $$
+declare v uuid;
+begin
+  v := (public.save_portal_estimate(pg_temp.w(n), null, pg_temp.doc('Pro', pg_temp.items(p), d), null)).id;
+  perform public.publish_portal_estimate(v, true);
+  insert into ids values ('w' || n, v);
+end $$;
+create function pg_temp.save(n int, p numeric, d numeric, more jsonb default '{}') returns void language sql as $$
+  select public.save_portal_estimate(pg_temp.w(n), e.id, pg_temp.doc('Pro', pg_temp.items(p), d, more), e.revision)
+    from public.estimates e where e.id = (select id from ids where k = 'w' || n) $$;
+create function pg_temp.lines(n int) returns text language sql as $$
+  select string_agg(kind || ' ' || coalesce(amount::text, 'auto') || ' ' || coalesce(due_date::text, '-') || case when paid_on is not null then ' paid' else '' end, ', ' order by sort, created_at, amount)
+    from public.payments where client_id = pg_temp.w(n) $$;
+
+-- A balance amount typed earlier, or frozen by Mark paid then Mark unpaid, goes back to following the total
+insert into public.payments (client_id, kind, label, amount, sort) values (pg_temp.w(1), 'balance', 'Balance', 1500, 1);
+select pg_temp.new_shown(1, 4000, 2000);
+select public.make_portal_invoice(id) from ids where k = 'w1';
+select is(pg_temp.lines(1), 'balance auto 2057-08-02, deposit 2000.00 2056-12-31', 'a typed balance amount is replaced by the worked-out one');
+update public.payments set amount = 2000 where client_id = pg_temp.w(1) and kind = 'balance';
+select pg_temp.save(1, 5000, 2000);
+select is((select amount from public.payments where client_id = pg_temp.w(1) and kind = 'balance'), null, 'so an add-on is never left off every line');
+update public.payments set amount = 3000, paid_on = '2057-08-01' where client_id = pg_temp.w(1) and kind = 'balance';
+select pg_temp.save(1, 5500, 2000);
+select is((select amount from public.payments where client_id = pg_temp.w(1) and kind = 'balance'), 3000.00, 'a paid balance is never touched');
+
+-- Lines that link to Wave
+insert into public.payments (client_id, kind, label, amount, wave_url, sort) values (pg_temp.w(2), 'deposit', 'Deposit', 500, 'https://link.waveapps.com/x', 1);
+select pg_temp.new_shown(2, 4000, 2000);
+select throws_like(format('select public.make_portal_invoice(%L)', (select id from ids where k = 'w2')), '%Wave%', 'refused where a line pays on Wave');
+delete from public.payments where client_id = pg_temp.w(2);
+
+-- A deposit Chris split or re-dated stays as he left it
+select public.make_portal_invoice(id) from ids where k = 'w2';
+update public.payments set due_date = '2057-01-15' where client_id = pg_temp.w(2) and kind = 'deposit';
+select pg_temp.save(2, 4000, 2000, '{"memo":"typo fixed"}');
+select is(pg_temp.lines(2), 'deposit 2000.00 2057-01-15, balance auto 2057-08-03', 'a note edit leaves an extended due date alone');
+update public.payments set amount = 1000 where client_id = pg_temp.w(2) and kind = 'deposit';
+insert into public.payments (client_id, kind, label, amount, due_date, sort) values (pg_temp.w(2), 'deposit', 'Deposit 2', 1000, '2057-02-15', 3);
+select pg_temp.save(2, 4600, 2300);
+select is(pg_temp.lines(2), 'deposit 1000.00 2057-01-15, balance auto 2057-08-03, deposit 1000.00 2057-02-15', 'a split deposit is left alone, and the balance takes the difference');
+
+-- A deposit already paid that is smaller than the package's
+insert into public.payments (client_id, kind, label, amount, paid_on, sort) values (pg_temp.w(3), 'deposit', 'Deposit', 500, '2056-12-02', 1);
+select pg_temp.new_shown(3, 900, 900);
+select public.make_portal_invoice(id) from ids where k = 'w3';
+select is(pg_temp.lines(3), 'deposit 500.00 - paid, balance auto 2057-08-04', 'what is still owed gets a balance line');
+
+-- The invoice stays the chosen package, whoever writes
+select throws_like(format('update public.clients set chosen_estimate_id = null where id = %L', pg_temp.w(3)), '%invoice%', 'the pick can''t be cleared from under an invoice');
+
+-- A number the couple has seen is never given to another package
+select pg_temp.new_shown(4, 100, 50);
+delete from public.estimates where id = (select id from ids where k = 'w4');
+select is((public.save_portal_estimate(pg_temp.w(4), null, pg_temp.doc('Pro', pg_temp.items(200), 100), null)).number, 'CD-570904-P2', 'a shown number is used up');
+delete from public.estimates where client_id = pg_temp.w(4);
+select is((public.save_portal_estimate(pg_temp.w(4), null, pg_temp.doc('Pro', pg_temp.items(200), 100), null)).number, 'CD-570904-P2', 'a deleted draft''s number is free');
+
+-- Choosing a price that changed since the page was opened
+select pg_temp.new_shown(5, 4000, 2000);
+select pg_temp.save(5, 4500, 2250);
+select pg_temp.ana();
+select throws_like(format('select public.choose_estimate(%L, 1)', (select id from ids where k = 'w5')), '%changed%', 'an old price can''t be chosen');
+select lives_ok(format('select public.choose_estimate(%L, 2)', (select id from ids where k = 'w5')), 'the current one can');
+select pg_temp.chris();
+
+-- Too many lines say so
+select throws_like(format('select public.save_portal_estimate(%L, null, %L, null)', pg_temp.w(4), pg_temp.doc('Pro', (select jsonb_agg(pg_temp.items(1)->0) from generate_series(1, 101)), 0)), '%100 lines%', 'more than 100 lines');
+
 -- Deleting a wedding still works with a portal invoice in it
 reset role;
 insert into public.clients (id, name, wedding_date, email) values ('00000000-0000-0000-0000-0000000000c3', 'Ed & Flo', '2057-08-01', 'e@test.invalid');

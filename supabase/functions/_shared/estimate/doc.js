@@ -58,18 +58,17 @@ export function depositTerms(e, balanceDays) {
   return `${share} (${usd(deposit)}) secures your date${by}. The remaining ${usd(rest)} is due ${balanceDays} days before the event.`;
 }
 
-// What an invoice shows under its total: charges added later, what has been paid, and
-// what is left. The same sums as money-logic.js, which a test holds it to.
+// What an invoice shows under its total. `added` is the part of the extra lines that the
+// total doesn't already hold, because Chris can enter an add-on either way: total + added -
+// paid is always what is left. A test holds it to the Booking page's sums (money-logic.js).
 export function invoiceMoney(total, lines) {
-  const fee = lines.filter((l) => l.kind !== "extra");
-  const deposits = fee.filter((l) => l.kind === "deposit").reduce((s, l) => s + Number(l.amount), 0);
+  const deposits = lines.filter((l) => l.kind === "deposit").reduce((s, l) => s + Number(l.amount), 0);
   const amount = (l) => (l.kind === "balance" && num(l.amount) === null ? Math.max(0, cents(Number(total) - deposits)) : num(l.amount) ?? 0);
   const row = (l) => ({ label: l.label, amount: amount(l), date: l.paid_on ?? l.due_date ?? null });
+  const sum = (rows) => cents(rows.reduce((s, l) => s + l.amount, 0));
   const due = lines.filter((l) => !l.paid_on).map(row).filter((l) => l.amount > 0);
-  return {
-    extras: lines.filter((l) => l.kind === "extra").map(row),
-    paid: lines.filter((l) => l.paid_on).map(row).sort((a, b) => a.date.localeCompare(b.date)),
-    due,
-    left: fee.length ? cents(due.reduce((s, l) => s + l.amount, 0)) : cents(Number(total) + due.reduce((s, l) => s + l.amount, 0)),
-  };
+  const paid = lines.filter((l) => l.paid_on).map(row).sort((a, b) => a.date.localeCompare(b.date));
+  const extras = sum(lines.filter((l) => l.kind === "extra").map(row));
+  const added = Math.min(extras, Math.max(0, cents(sum(due) + sum(paid) - Number(total))));
+  return { added, paid, due, left: Math.max(sum(due), cents(Number(total) + added - sum(paid)), 0) };
 }

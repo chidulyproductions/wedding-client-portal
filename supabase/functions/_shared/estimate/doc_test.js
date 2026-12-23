@@ -5,7 +5,7 @@ import { lineAmount } from "../../../../assets/portal/money-logic.js";
 const est = { number: "CD-570605-P", kind: "estimate", label: "Pro", total: 5000, deposit: 2500, expires_on: "2056-12-31", published_at: "x" };
 
 Deno.test("cents: half a cent rounds as the database does", () => {
-  assertEquals([cents(1.005), cents(-1.005), cents(0.1 + 0.2), cents(1.3 * 200)], [1.01, -1.01, 0.3, 260]);
+  assertEquals([cents(1.005), cents(-1.005), cents(0.1 + 0.2), cents(1.3 * 200), cents(0.25 * 16.74)], [1.01, -1.01, 0.3, 260, 4.19]);
 });
 Deno.test("lineItems: amounts are qty × price, discounts on their own lines", () => {
   const r = lineItems({
@@ -46,11 +46,21 @@ Deno.test("invoiceMoney adds up exactly as the Booking page does", () => {
   const dep = { kind: "deposit", label: "Deposit", amount: 2500, due_date: "2056-12-31", paid_on: "2056-12-10" };
   const bal = { kind: "balance", label: "Balance", amount: null, due_date: "2057-05-06", paid_on: null };
   const extra = { kind: "extra", label: "Uplights", amount: 200, due_date: null, paid_on: null };
-  for (const lines of [[], [dep], [dep, bal], [{ ...dep, paid_on: null }, bal, extra], [dep, { ...bal, amount: 2600 }, extra], [dep, { ...bal, amount: 2500, paid_on: "2057-05-01" }]]) {
+  for (const lines of [[], [dep, bal], [{ ...dep, paid_on: null }, bal, extra], [dep, { ...bal, amount: 2600 }, extra], [dep, { ...bal, amount: 2500, paid_on: "2057-05-01" }]]) {
     const page = lines.filter((l) => !l.paid_on).reduce((s, l) => s + lineAmount(l, lines, 5000), 0);
     assertEquals(invoiceMoney(5000, lines).left, lines.length ? page : 5000);
   }
   assertEquals(invoiceMoney(5000, [dep, bal, extra]), {
-    extras: [{ label: "Uplights", amount: 200, date: null }], paid: [{ label: "Deposit", amount: 2500, date: "2056-12-10" }],
+    added: 200, paid: [{ label: "Deposit", amount: 2500, date: "2056-12-10" }],
     due: [{ label: "Balance", amount: 2500, date: "2057-05-06" }, { label: "Uplights", amount: 200, date: null }], left: 2700 });
+});
+Deno.test("invoiceMoney: total + added - paid is what is left, however an add-on was entered", () => {
+  const paid = [{ kind: "deposit", label: "Deposit", amount: 2000, paid_on: "2056-12-10" }, { kind: "balance", label: "Balance", amount: 2500, paid_on: "2057-05-01" }];
+  const extra = { kind: "extra", label: "Uplights", amount: 500, due_date: null, paid_on: null };
+  const sums = (total, lines) => { const m = invoiceMoney(total, lines); return [m.added, m.left]; };
+  assertEquals(sums(5000, [...paid, extra]), [0, 500]);     // total raised, and a line for the difference
+  assertEquals(sums(4500, [...paid, extra]), [500, 500]);   // only the line
+  assertEquals(sums(5000, paid), [0, 500]);                 // only the total: still owed, on no line yet
+  assertEquals(sums(4000, paid), [0, 0]);                   // lowered after it was paid
+  assertEquals(sums(5000, [...paid, { ...extra, paid_on: "2057-05-02" }]), [0, 0]);
 });

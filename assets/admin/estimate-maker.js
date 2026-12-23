@@ -22,16 +22,17 @@ export function estimateMaker({ sb, el, note, client, clientId, estimates, payme
     if (error) { ev.target.disabled = false; return say(error.message, true); }
     refresh();
   }
+  const canAdd = mine.length < MAX_PACKAGES && !invoice;
   const rows = mine.map((e) => {
     const chosen = client.chosen_estimate_id === e.id;
     const isInv = e.kind === "invoice";
     const buttons = [
       btn("Edit", () => edit(editDoc(e), e)),
       btn("PDF", async () => { const err = await openEstimatePdf(e.id, token); if (err) say(err, true); }),
-      btn("Copy", () => edit(copyDoc(e, labels, pacificToday()))),
+      ...(canAdd ? [btn("Copy", () => edit(copyDoc(e, labels, pacificToday())))] : []),
     ];
     if (isInv) {
-      buttons.push(btn("Back to estimate", (ev) => confirm("Turn this invoice back into an estimate? Its unpaid deposit and balance lines go away.") && call(ev, "unmake_portal_invoice", { p_id: e.id })));
+      buttons.push(btn("Back to estimate", (ev) => confirm("Turn this invoice back into an estimate? Its unpaid deposit and balance lines are deleted, any you typed yourself included.") && call(ev, "unmake_portal_invoice", { p_id: e.id })));
     } else {
       if (!e.published_at) buttons.push(btn("Show to couple", (ev) => confirm(`Show ${e.label} on ${client.name}'s Booking page? No email is sent.`) && call(ev, "publish_portal_estimate", { p_id: e.id, p_show: true })));
       else if (!chosen) buttons.push(btn("Hide", (ev) => call(ev, "publish_portal_estimate", { p_id: e.id, p_show: false })));
@@ -51,7 +52,7 @@ export function estimateMaker({ sb, el, note, client, clientId, estimates, payme
     return el("div", { className: "todo-row" },
       el("span", { textContent: `${chosen ? "✓ " : ""}${e.label} · ${usd(e.total)} · deposit ${usd(e.deposit)} · #${e.number} · ${packageState(e, pacificToday())}` }), ...buttons);
   });
-  const add = mine.length < MAX_PACKAGES && !invoice ? btn("New package", () => edit(newDoc(labels, pacificToday()))) : null;
+  const add = canAdd ? btn("New package", () => edit(newDoc(labels, pacificToday()))) : null;
 
   // ── The form takes over the whole panel, so no other button can lose what's typed ──
   async function edit(doc, existing = null) {
@@ -94,7 +95,7 @@ export function estimateMaker({ sb, el, note, client, clientId, estimates, payme
             number(item.unitPrice, (v) => { item.unitPrice = v; }, { ariaLabel: "Price", title: "Price" }), amount),
           el("textarea", { maxLength: 1000, rows: 2, value: item.description, placeholder: "Description (optional)", ariaLabel: "Description", on: { input: (ev) => { item.description = ev.target.value; } } }),
           el("div", {}, up, down,
-            btn("Discount this", () => { doc.items.splice(i + 1, 0, courtesyLine(item)); changed(); }),
+            btn("Discount this", () => { doc.items.splice(i + 1, 0, courtesyLine(item, lineItems({ items: [item] }).subtotal)); changed(); }),
             btn("Remove", () => { doc.items.splice(i, 1); changed(); })));
       }));
       offBox.replaceChildren(...doc.discounts.map((d, i) => {
@@ -194,17 +195,18 @@ export function estimateMaker({ sb, el, note, client, clientId, estimates, payme
 }
 
 // ── Price list (admin toolbar) ──
-export async function priceListPanel({ sb, el, note, dialog, flash }) {
+export async function priceListPanel({ sb, el, note, dialog }) {
   const [pRes, tRes] = await Promise.all([
     sb.from("price_list_items").select("*").order("sort").order("name"),
     sb.from("package_templates").select("*").order("created_at"),
   ]);
   if (pRes.error || tRes.error) return dialog.replaceChildren(note((pRes.error || tRes.error).message, true));
   const status = el("div");
-  if (flash) status.append(note(flash));
   const say = (text, isError = false) => status.replaceChildren(note(text, isError));
   const btn = (text, onClick) => el("button", { className: "action-btn", type: "button", textContent: text, on: { click: onClick } });
-  const again = (text) => priceListPanel({ sb, el, note, dialog, flash: text });
+  // Rows with typing not saved yet. Nothing redraws the panel, so other rows keep theirs.
+  const unsaved = new Set();
+  const ok = () => !unsaved.size || confirm("Close without saving your changes?");
   const values = (f) => ({ name: f.name.value.trim(), description: f.description.value.trim(), unit_price: formNumber(f.price.value) });
   const problem = (error) => (error.code === "23505" ? "There's already an item with that name." : error.message);
   const fields = (p = {}) => ({
@@ -212,44 +214,58 @@ export async function priceListPanel({ sb, el, note, dialog, flash }) {
     price: el("input", { type: "number", step: "0.01", value: p.unit_price ?? "", placeholder: "Price", ariaLabel: "Price" }),
     description: el("textarea", { maxLength: 1000, rows: 2, value: p.description ?? "", placeholder: "Description", ariaLabel: "Description" }),
   });
-  const line = (f, ...buttons) => el("div", { className: "maker-line" }, el("div", { className: "maker-row" }, f.name, f.price, ...buttons), f.description);
+  const line = (f, ...buttons) => el("div", { className: "maker-line", on: { input: () => unsaved.add(f) } }, el("div", { className: "maker-row" }, f.name, f.price, ...buttons), f.description);
   const check = (v) => (!v.name ? "Give it a name." : v.unit_price === null ? "Give it a price." : "");
 
-  const rows = pRes.data.map((p) => {
+  const rowFor = (p) => {
     const f = fields(p);
-    return line(f, btn("Save", async () => {
+    const row = line(f, btn("Save", async () => {
       const v = values(f), bad = check(v);
       if (bad) return say(bad, true);
       const { error } = await sb.from("price_list_items").update(v).eq("id", p.id);
-      say(error ? problem(error) : `Saved ${v.name}. Packages already made keep their prices.`, !!error);
+      if (error) return say(problem(error), true);
+      unsaved.delete(f);
+      say(`Saved ${v.name}. Packages already made keep their prices.`);
     }), btn("Delete", async () => {
       if (!confirm(`Delete ${p.name} from the price list? Packages already made keep it.`)) return;
       const { error } = await sb.from("price_list_items").delete().eq("id", p.id);
       if (error) return say(error.message, true);
-      again(`Deleted ${p.name}.`);
+      unsaved.delete(f);
+      row.remove();
+      say(`Deleted ${p.name}.`);
     }));
-  });
+    return row;
+  };
+  const list = el("div", {}, ...pRes.data.map(rowFor));
+  let last = pRes.data.reduce((m, p) => Math.max(m, p.sort), 0);
   const n = fields();
   const add = btn("Add", async () => {
     const v = values(n), bad = check(v);
     if (bad) return say(bad, true);
-    const { error } = await sb.from("price_list_items").insert({ ...v, sort: pRes.data.reduce((m, p) => Math.max(m, p.sort), 0) + 1 });
+    const { data, error } = await sb.from("price_list_items").insert({ ...v, sort: last + 1 }).select().single();
     if (error) return say(problem(error), true);
-    again(`Added ${v.name}.`);
+    last += 1;
+    list.append(rowFor(data));
+    for (const input of Object.values(n)) input.value = "";
+    unsaved.delete(n);
+    say(`Added ${v.name}.`);
   });
   const templates = tRes.data.map((t) => el("div", { className: "todo-row" },
     el("span", { textContent: `${t.name} · ${t.items.length} lines · ${usd(lineItems(t).subtotal)}` }),
-    btn("Delete", async () => {
+    btn("Delete", async (ev) => {
       if (!confirm(`Delete the ${t.name} template?`)) return;
       const { error } = await sb.from("package_templates").delete().eq("id", t.id);
       if (error) return say(error.message, true);
-      again(`Deleted the ${t.name} template.`);
+      ev.target.closest(".todo-row").remove();
+      say(`Deleted the ${t.name} template.`);
     })));
+  const leave = () => { dialog.oncancel = null; };
+  dialog.oncancel = (ev) => { if (!ok()) ev.preventDefault(); else leave(); };  // the Esc key
   dialog.replaceChildren(
     el("div", { className: "maker" }, el("h2", { textContent: "Price list" }),
       el("p", { textContent: "What the package maker picks from. Client prices only: couples can't see this list." }), status,
-      ...rows, el("h3", { textContent: "Add an item" }), line(n, add),
+      list, el("h3", { textContent: "Add an item" }), line(n, add),
       el("h3", { textContent: "Package templates" }), ...templates,
       el("p", { textContent: "To add or change a template, open a package and press Save as template." }),
-      btn("Close", () => dialog.close())));
+      btn("Close", () => { if (ok()) { leave(); dialog.close(); } })));
 }
