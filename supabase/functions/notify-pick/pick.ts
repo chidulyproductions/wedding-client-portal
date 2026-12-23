@@ -18,16 +18,25 @@ function usd(n: number | string): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(n));
 }
 
-// Everything in it comes from the database, read with the couple's own access.
-// The subject is plain text (Resend doesn't render it as HTML).
+// "June 5, 2027". A wedding date is a calendar day, so it is read and shown in UTC.
+function longDate(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
+}
+
+// Goes to Chris, so it says what to do next. Everything in it comes from the
+// database, read with the couple's own access. The subject is plain text
+// (Resend doesn't render it as HTML).
 export function pickEmail(r: PickRow): { subject: string; html: string } {
-  const when = new Date(r.chosen_at).toLocaleString("en-US", { timeZone: "America/Los_Angeles" });
+  const at = new Date(r.chosen_at), timeZone = "America/Los_Angeles";
+  const when = `${at.toLocaleDateString("en-US", { timeZone, year: "numeric", month: "long", day: "numeric" })} at ` +
+    at.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
   return {
-    subject: `${r.name} chose ${r.label}`,
+    subject: `${r.name} chose ${r.label}. Your turn: send their contract`,
     html: `<div style="font-family: Georgia, serif; color: #1a1218;">
-  <p><strong>${escapeHtml(r.name)}</strong> (${escapeHtml(r.wedding_date)}) chose <strong>${escapeHtml(r.label)}</strong>, ${escapeHtml(usd(r.total))}.</p>
-  <p>Chosen by ${escapeHtml(r.chosen_by || "a member")} on ${escapeHtml(when)}.</p>
-  <p>Admin: https://clients.chiduly.com/admin</p>
+  <p><strong>${escapeHtml(r.name)}</strong> picked <strong>${escapeHtml(r.label)}, ${escapeHtml(usd(r.total))}</strong> for ${escapeHtml(longDate(r.wedding_date))}.</p>
+  <p><strong>Next:</strong> open Portal on their wedding, make it their invoice, then issue the contract.</p>
+  <p><a href="https://clients.chiduly.com/admin" style="display: inline-block; padding: 10px 18px; background: #8a5a3c; color: #ffffff; text-decoration: none; border-radius: 6px;">Open your dashboard</a></p>
+  <p style="color: #6b6168;">Chosen by ${escapeHtml(r.chosen_by || "a member")} on ${escapeHtml(when)}.</p>
 </div>`,
   };
 }
