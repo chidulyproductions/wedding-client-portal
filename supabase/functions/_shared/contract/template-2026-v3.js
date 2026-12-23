@@ -93,7 +93,7 @@ Purchaser pays the repair or replacement cost of any Artist equipment damaged or
 
 ## 11. Cancellation by Purchaser
 Purchaser must cancel in writing.
-• Within {{cancel_refund_days}} days of signing this contract, if the event is {{cancel_full_days}} or more days away: Artist refunds all amounts paid, including the deposit, less any card processing fees Artist was charged on those payments and cannot recover.
+• Within {{cancel_refund_days}} days of signing this contract, if the event is still {{cancel_full_days}} or more days away when Purchaser cancels: Artist refunds all amounts paid, including the deposit, less any card processing fees Artist was charged on those payments and cannot recover.
 • After that, {{cancel_full_days}} or more days before the event: Purchaser owes {{cancel_mid_pct}} of the total fee, with the deposit counted toward it.
 • Fewer than {{cancel_full_days}} days before the event: Purchaser owes 100% of the total fee.
 The parties agree these amounts are a reasonable estimate of Artist’s lost bookings and are not a penalty.

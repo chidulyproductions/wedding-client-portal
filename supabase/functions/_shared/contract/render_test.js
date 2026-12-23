@@ -163,7 +163,7 @@ Deno.test("v3 says what was agreed", () => {
     "Purchaser pays for any resulting weather damage to it.",
     "Artist may delay, pause, or stop the performance if the power or setup area is unsafe for people or equipment.",
     "Weather is covered by the Power, Setup Area and Weather section instead.",
-    "• Within 7 days of signing this contract, if the event is 90 or more days away: Artist refunds all amounts paid, including the deposit, less any card processing fees Artist was charged on those payments and cannot recover.",
+    "• Within 7 days of signing this contract, if the event is still 90 or more days away when Purchaser cancels: Artist refunds all amounts paid, including the deposit, less any card processing fees Artist was charged on those payments and cannot recover.",
     "• After that, 90 or more days before the event: Purchaser owes 50% of the total fee, with the deposit counted toward it.",
     "• Fewer than 90 days before the event: Purchaser owes 100% of the total fee.",
     "The 7 days start when the first Purchaser signs. After a cancellation, any amount Purchaser still owes is due by the date the event was to take place. Artist refunds anything paid above the amount owed within 60 days of the written cancellation.",

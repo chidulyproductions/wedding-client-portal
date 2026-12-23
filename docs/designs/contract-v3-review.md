@@ -96,7 +96,8 @@ Chris, 2026-12-22: a full refund within 7 days of signing if the event is 90 or 
 more), and 100% owed inside 90 days (was 31). The 50% stays. The refund window, the 100% cutoff and the date-change
 notice (section 12) are all 90 days, so they share one saved term.
 
-> • Within 7 days of signing this contract, if the event is 90 or more days away: Artist refunds all
+> • Within 7 days of signing this contract, if the event is still 90 or more days away when Purchaser
+> cancels: Artist refunds all
 > amounts paid, including the deposit, less any card processing fees Artist was charged on those payments
 > and can't recover.
 > • After that, 90 or more days before the event: Purchaser owes 50% of the total fee, with the deposit
@@ -222,6 +223,10 @@ Chris, 2026-12-22:
 - **Sections 12 and 13:** neither one catches what section 14 (Force Majeure) covers. So if a road closure stops only
   Artist, section 14 applies (a new date, or a refund less costs), as its last sentence already implied.
 - **Section 19:** overtime approvals by text are an exception to the signed-or-emailed rule.
+
+Then Chris decided (2026-12-22) that the 90 days in the refund window count from the day the couple cancels, not the day
+they sign: a couple who signs 93 days out and cancels at 88 days owes 100%. Changed in v3 itself, because no v3 contract
+had been issued.
 
 ### "Am I being too generous?" (2026-12-22, from Chris's second Gemini review)
 

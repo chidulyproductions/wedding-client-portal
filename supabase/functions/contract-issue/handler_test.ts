@@ -55,7 +55,7 @@ Deno.test("issue: renders, stores the PDF, calls admin_issue_contract", async ()
   assertEquals(fn, "admin_issue_contract");
   assertEquals(args.p_terms_version, 3);
   assertEquals(args.p_template_version, "wedding-2026-v3");
-  assert(String(args.p_body).includes("Within 7 days of signing this contract, if the event is 90 or more days away"), "v3 cancellation wording");
+  assert(String(args.p_body).includes("Within 7 days of signing this contract, if the event is still 90 or more days away when Purchaser cancels"), "v3 cancellation wording");
   assert(String(args.p_body).includes("dated December 15, 2026 by and between"), "contract date set by the server");
   assertEquals(String(args.p_sha).length, 64);
 });
