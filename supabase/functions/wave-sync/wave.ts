@@ -21,6 +21,7 @@ export type WaveDoc = {
   items: WaveItem[];
   discounts: WaveDiscount[];
   payments: WavePayment[];
+  unsettled: string[]; // ids of payments Wave shows as anything but paid
   pdfUrl: string | null;
   viewUrl: string | null;
 };
@@ -73,9 +74,16 @@ export function normalize(node: any, kind: "invoice" | "estimate"): WaveDoc {
   // A missing total would otherwise be saved as $0 and shown to the couple.
   if (!/^[\d,]+(\.\d+)?$/.test(String(node?.total?.value ?? "").trim())) throw new Error("Wave sent no total for this document");
   const subtotal = money(node.subtotal?.value);
+  // A missing list must not read as "every payment was removed".
+  if (kind === "invoice" && !Array.isArray(node.payments)) throw new Error("Wave sent no payment list for this invoice");
   const payments: WavePayment[] = [];
+  const unsettled: string[] = [];
   for (const p of node.payments ?? []) {
-    if (!p || (p.state && p.state !== "PAID")) continue; // pending or failed: not money in hand
+    if (!p) continue;
+    if (p.state && p.state !== "PAID") { // pending or failed: not money in hand
+      unsettled.push(String(p.id));
+      continue;
+    }
     // A refund takes money back however Wave signs it.
     const amount = /REFUND/i.test(String(p.transactionType ?? "")) ? -Math.abs(money(p.amount)) : money(p.amount);
     payments.push({ id: String(p.id), date: String(p.paymentDate).slice(0, 10), amount, method: paymentMethod(p.paymentMethod, p.memo) });
@@ -105,6 +113,7 @@ export function normalize(node: any, kind: "invoice" | "estimate"): WaveDoc {
       amount: d.amount !== undefined ? money(d.amount) : round2(subtotal * money(d.percentage) / 100),
     })),
     payments: payments.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
+    unsettled,
     pdfUrl: node.pdfUrl || null,
     viewUrl: node.viewUrl || null,
   };

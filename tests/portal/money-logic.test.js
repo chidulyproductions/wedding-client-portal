@@ -2,7 +2,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import {
   balanceAmount, formatUSD, hasPartialPayment, lineAmount, markPaidChanges, moneyCardLine as cardLine, nextDue, orderLines,
   packageLine, paidToDate, paymentPayload, recordGaps, recordLine, safeHttpsUrl, shortDate,
-  paidWithoutAmount,
+  paidWithoutAmount, recordSources,
 } from "../../assets/portal/money-logic.js";
 
 const lines = [
@@ -143,10 +143,10 @@ Deno.test("recordGaps: a Wave line marked paid here but missing in Wave", () => 
   assertEquals(recordGaps([waveLine()], [waveRec({ voided_at: "2027-02-01T00:00:00Z" })], 3000), [{ doc: "inv-1", marked: 1000, recorded: 0 }]);
 });
 
-Deno.test("recordGaps: adds up all of an invoice's lines and payments, refunds included", () => {
+Deno.test("recordGaps: adds up all of an invoice's lines and payments; a refund is not a missing payment", () => {
   const both = [waveLine(), waveLine({ id: "b", kind: "balance", amount: 2000, wave_id: "inv-1#balance" })];
   assertEquals(recordGaps(both, [waveRec({ amount: "3000.00" })], 3000), []);
-  assertEquals(recordGaps(both, [waveRec({ amount: 3000 }), waveRec({ amount: -300 })], 3000), [{ doc: "inv-1", marked: 3000, recorded: 2700 }]);
+  assertEquals(recordGaps(both, [waveRec({ amount: 3000 }), waveRec({ amount: -300 })], 3000), []);
 });
 
 Deno.test("recordGaps: a part payment, a typed line, and another invoice's money are not gaps", () => {
@@ -154,6 +154,15 @@ Deno.test("recordGaps: a part payment, a typed line, and another invoice's money
   assertEquals(recordGaps([waveLine({ wave_id: null })], [], 3000), []);
   assertEquals(recordGaps([waveLine()], [waveRec({ source_doc: "inv-2" })], 3000), [{ doc: "inv-1", marked: 1000, recorded: 0 }]);
   assertEquals(recordGaps([waveLine({ amount: 0.1 }), waveLine({ id: "2", amount: 0.2 })], [waveRec({ amount: 0.3 })], 3000), []);
+});
+
+Deno.test("recordSources: money recorded from more than one place", () => {
+  const typed = waveRec({ source: "manual", source_doc: null, amount: 200 });
+  assertEquals(recordSources([waveRec(), waveRec({ amount: 500 })]), []);
+  assertEquals(recordSources([typed, typed]), []);
+  assertEquals(recordSources([waveRec(), typed]), [{ doc: "inv-1", total: 1000 }, { doc: null, total: 200 }]);
+  assertEquals(recordSources([waveRec(), waveRec({ source_doc: "inv-2", amount: 700 })]), [{ doc: "inv-1", total: 1000 }, { doc: "inv-2", total: 700 }]);
+  assertEquals(recordSources([waveRec(), { ...typed, voided_at: "x" }]), []);
 });
 
 Deno.test("paidWithoutAmount: a typed line marked paid with a blank amount can't be recorded", () => {

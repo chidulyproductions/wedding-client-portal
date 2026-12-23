@@ -1,4 +1,4 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { checkPdf, findDoc, MAX_PDF, money, normalize, paymentMethod } from "./wave.ts";
 
 import { INVOICE_NODE } from "./fixtures.ts";
@@ -93,4 +93,10 @@ Deno.test("checkPdf", () => {
   assertEquals(checkPdf(pdf, "http://evil/x.pdf"), "the PDF link left https");
   assertEquals(checkPdf(new TextEncoder().encode("<html>"), "https://x"), "Wave didn't send a PDF");
   assertEquals(checkPdf(new Uint8Array(MAX_PDF + 1), "https://x"), "the PDF is over 10 MB");
+});
+
+Deno.test("payments Wave doesn't show as paid are listed apart, and a missing list is an error", () => {
+  const doc = normalize(INVOICE_NODE, "invoice");
+  assertEquals([doc.payments.map((p) => p.id), doc.unsettled], [["p1", "p2"], ["p3"]]);
+  assertThrows(() => normalize({ ...INVOICE_NODE, payments: null }, "invoice"), Error, "no payment list");
 });

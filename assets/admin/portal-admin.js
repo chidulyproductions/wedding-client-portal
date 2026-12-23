@@ -74,6 +74,7 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
     eErr && "estimates: " + eErr.message, pErr && "payments: " + pErr.message,
     rErr && "payment records: " + rErr.message].filter(Boolean);
   if (loadErrors.length) status.append(note("Couldn't load " + loadErrors.join("; ") + ". Close and reopen to retry.", true));
+  const loadedRecords = rErr ? null : records || []; // null: not loaded, which isn't "none"
   const refresh = () => window.openPortalPanel(clientId);
 
   // Header + switch
@@ -191,7 +192,7 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
   d.replaceChildren(
     el("h2", { textContent: `${client.name} · portal ${client.portal_on ? "ON" : "off"}` }), sw,
     el("h3", { textContent: "Venue" }), venue, saveVenue,
-    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], records: rErr ? null : records || [], status, refresh, waveFlash,
+    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], records: loadedRecords, status, refresh, waveFlash,
       reopen: (flash) => window.openPortalPanel(clientId, flash) }),
     ...contractSections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], refresh }),
     el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, newRole, addMember,

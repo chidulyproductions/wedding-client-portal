@@ -19,7 +19,7 @@ function deps(over: Partial<Deps> = {}) {
     saveEstimate: async (_c, id, row) => { log.push(`saveEstimate ${id} pdf=${row.pdf_path ?? "-"}`); return id ?? "e-new"; },
     choose: async (_c, id) => { log.push("choose " + id); return true; },
     saveLine: async (_c, id, row) => { log.push(`saveLine ${id} ${row.kind}`); },
-    saveRecords: async (_c, docId, rows) => { log.push(`saveRecords ${docId} ${rows.map((r) => `${r.id}:${r.amount}`).join(",")}`); },
+    saveRecords: async (_c, docId, rows) => { log.push(`saveRecords ${docId} ${rows.map((r) => `${r.id}:${"held" in r ? "held" : r.amount}`).join(",")}`); return 0; },
     ...over,
   };
   return { d, log };
@@ -65,7 +65,7 @@ Deno.test("full pull: PDF, estimate, pick, lines, then payment records, in that 
   const body = await r.json();
   assertEquals(r.status, 200);
   assertEquals([body.kind, body.estimateId, body.lines, body.chosen, body.label], ["invoice", "e-new", 2, true, "Your package"]);
-  assertEquals(log, ["storePdf", `saveEstimate null pdf=${CID}/new.pdf`, "choose e-new", "saveLine null deposit", "saveLine null balance", "saveRecords inv-1 p1:1000,p2:500"]);
+  assertEquals(log, ["storePdf", `saveEstimate null pdf=${CID}/new.pdf`, "choose e-new", "saveLine null deposit", "saveLine null balance", "saveRecords inv-1 p1:1000,p2:500,p3:held"]);
 });
 
 Deno.test("a re-pull with a changed document swaps the PDF and drops the old file", async () => {
@@ -157,16 +157,40 @@ Deno.test("payments are recorded even when the invoice isn't the couple's packag
   const { d, log } = deps({ getClient: async (id) => ({ id, name: "Ana & Ben", chosen_estimate_id: "other" }) });
   const body = await (await handle(req({ clientId: CID, number: "270101" }), d)).json();
   assertEquals(body.lines, 0);
-  assertEquals(log.at(-1), "saveRecords inv-1 p1:1000,p2:500");
+  assertEquals(log.at(-1), "saveRecords inv-1 p1:1000,p2:500,p3:held");
 });
 
 Deno.test("an invoice with no payments left still syncs, so removed ones are crossed out; $0 rows are skipped", async () => {
-  const none = deps({ findDoc: async () => ({ ...DOC, payments: [] }) });
+  const none = deps({ findDoc: async () => ({ ...DOC, payments: [], unsettled: [] }) });
   await handle(req({ clientId: CID, number: "270101" }), none.d);
   assertEquals(none.log.at(-1), "saveRecords inv-1 ");
-  const zero = deps({ findDoc: async () => ({ ...DOC, payments: [{ id: "z", date: "2027-01-01", amount: 0, method: null }] }) });
+  const zero = deps({ findDoc: async () => ({ ...DOC, unsettled: [], payments: [{ id: "z", date: "2027-01-01", amount: 0, method: null }] }) });
   await handle(req({ clientId: CID, number: "270101" }), zero.d);
   assertEquals(zero.log.at(-1), "saveRecords inv-1 ");
+});
+
+Deno.test("a recorded payment that Wave no longer shows as paid is a warning", async () => {
+  const { d } = deps({ saveRecords: async () => 1 });
+  const { warnings } = await (await handle(req({ clientId: CID, number: "270101" }), d)).json();
+  assertEquals(warnings.some((w: string) => w.includes("no longer shows a recorded payment as paid")), true);
+});
+
+Deno.test("the time sent with the records is from before Wave was read", async () => {
+  let read = "", sent = "";
+  const { d } = deps({
+    findDoc: async () => { await new Promise((r) => setTimeout(r, 5)); read = new Date().toISOString(); return DOC; },
+    saveRecords: async (_c, _d, _r, at) => { sent = at; return 0; },
+  });
+  await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(sent < read, true);
+});
+
+Deno.test("Pull again on an invoice deleted in Wave says how to drop its payments", async () => {
+  const { d } = deps({ findDoc: async () => null });
+  const again = await (await handle(req({ clientId: CID, number: "270101", waveId: "inv-1" }), d)).json();
+  assertEquals(again.error.includes("cross out its payments"), true);
+  const first = await (await handle(req({ clientId: CID, number: "270101" }), d)).json();
+  assertEquals(first.error.includes("cross out"), false);
 });
 
 Deno.test("a failed record save says to pull again", async () => {

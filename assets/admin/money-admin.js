@@ -2,7 +2,7 @@
 // payment lines. Every database value is rendered with textContent via el().
 
 import { defaultDeposit, estimatePayload, orderEstimates } from "/assets/portal/estimates-logic.js";
-import { formatUSD, lineAmount, markPaidChanges, orderLines, paidWithoutAmount, paymentPayload, recordGaps, recordLine } from "/assets/portal/money-logic.js";
+import { formatUSD, lineAmount, markPaidChanges, orderLines, paidWithoutAmount, paymentPayload, recordGaps, recordLine, recordSources } from "/assets/portal/money-logic.js";
 
 const STAGES = [["quoted", "Quoted"], ["booked", "Booked"], ["closed", "Closed"]];
 const KINDS = [["deposit", "Deposit"], ["balance", "Balance"], ["extra", "Extra"]];
@@ -230,15 +230,28 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
   // records is null when they couldn't be loaded (the panel says so), which must
   // not read as "Wave has nothing".
   const gaps = records ? recordGaps(lines, records, chosenTotal) : [];
+  const waveName = (doc) => {
+    const inv = estimates.find((e) => e.wave_id === doc);
+    return `Wave invoice${inv?.wave_number ? " #" + inv.wave_number : " (its estimate was deleted here)"}`;
+  };
+  const sources = recordSources(records || []);
+  const recordRow = (r) => el("div", { className: "todo-row" }, el("span", { textContent: recordLine(r) }),
+    ...(r.voided_at ? [] : [btn("Cross out", async () => {
+      const reason = prompt("Why? (for example: also in Wave)");
+      if (!reason?.trim()) return;
+      const { error } = await sb.rpc("cross_out_payment_record", { p_id: r.id, p_reason: reason });
+      if (error) return say(error.message, true);
+      refresh();
+    })]));
   const recordRows = [
     ...gaps.map((g) => {
-      const inv = estimates.find((e) => e.wave_id === g.doc);
-      const name = `invoice${inv?.wave_number ? " #" + inv.wave_number : ""}`;
-      return note(`${formatUSD(g.marked)} is marked paid on Wave ${name}, but the payment records have ${formatUSD(g.recorded)} from Wave. ` +
+      return note(`${formatUSD(g.marked)} is marked paid on ${waveName(g.doc)}, but the payment records have ${formatUSD(g.recorded)} from Wave. ` +
         `If a payment isn't in Wave yet, record it there. Then press Pull again on that invoice above.`, true);
     }),
     ...paidWithoutAmount(lines).map((l) => note(`${l.label} is marked paid but has no amount, so it isn't recorded. Press Edit and type what was paid.`, true)),
-    ...(records || []).map((r) => el("div", { className: "todo-row" }, el("span", { textContent: recordLine(r) }))),
+    sources.length ? note(`Payments are recorded from more than one place: ${sources.map((s) => `${s.doc ? waveName(s.doc) : "lines you marked paid"} ${formatUSD(s.total)}`).join(", ")}. ` +
+      "If the same payment is in two of them, cross one out.") : null,
+    ...(records || []).map(recordRow),
     records && !records.length ? el("p", { textContent: "No payments recorded yet." }) : null,
   ];
 

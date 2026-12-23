@@ -15,7 +15,8 @@ both in use without counting anything twice. Only the admin can see it. Nothing 
 | `stripe` | Stripe's payment ID | a later slice |
 
 A payment can stand only once (unique on source and ID). Records are crossed out with a reason, never
-deleted, so a correction leaves a trace. Even the admin can't edit them by hand.
+deleted, so a correction leaves a trace. The admin can cross one out (`cross_out_payment_record`) but not
+edit or add one.
 
 ## Decisions
 
@@ -26,7 +27,11 @@ deleted, so a correction leaves a trace. Even the admin can't edit them by hand.
   it). Archiving keeps them. Weddings with a contract still can't be deleted.
 - **A typed line taken over by a Wave invoice** has its record crossed out; Wave's payment is the record.
 - **Wave is followed.** A changed payment changes its record; one removed from Wave is crossed out. A
-  refund is its own negative row on its own date.
+  refund is its own negative row on its own date. A payment Wave stops showing as plainly paid keeps its
+  record and the pull warns. A pull that read Wave before a newer one saved is ignored.
+- **The same money in two places is flagged, not guessed.** A second typed deposit, an extra also on the Wave
+  invoice, or an invoice deleted in Wave and made again can each repeat a payment under a different ID. The
+  admin page notes when records come from more than one place, and Chris crosses out the repeat.
 - **Payments are recorded even when the invoice isn't the couple's chosen package.** It is still money received.
 - **The warning only fires when more is marked paid here than Wave has.** More in Wave is a part payment.
 
@@ -36,6 +41,11 @@ deleted, so a correction leaves a trace. Even the admin can't edit them by hand.
   first thing that would fill them.
 - Neutral invoice number and source fields: with the invoice maker.
 - The yearly export.
+
+## Putting it live
+
+The migration, then `wave-sync` straight away, then the page (merge). No pulls in between: the old function
+would drop a taken-over line's record without adding Wave's.
 
 ## Known limits
 

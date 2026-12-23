@@ -64,9 +64,20 @@ select throws_ok($$ update public.payment_records set amount = 1 $$, '42501', nu
 select throws_ok($$ delete from public.payment_records $$, '42501', null, 'no direct delete');
 select throws_ok($$ select public.sync_wave_records('00000000-0000-0000-0000-0000000000c1', 'inv-1', '[]') $$, '42501', null, 'the pull function is server-only');
 
+-- Cross out by hand: the way out when the same money is recorded from two places.
+select throws_ok($$ select public.cross_out_payment_record((select id from public.payment_records where voided_at is null), '  ') $$, '22023', null, 'a reason is needed');
+select lives_ok($$ select public.cross_out_payment_record((select id from public.payment_records where voided_at is null), 'also in Wave') $$, 'the admin crosses out a record');
+select is((select void_reason from public.payment_records order by id desc limit 1), 'also in Wave', 'with their reason');
+select throws_ok($$ select public.cross_out_payment_record((select max(id) from public.payment_records), 'again') $$, 'P0002', null, 'one already crossed out is refused');
+update public.payments set label = 'Uplights x4', due_date = '2057-05-01' where label = 'Uplights';
+select is((select count(*)::int from public.payment_records where voided_at is null), 0, 'renaming or re-dating the line doesn''t bring it back');
+update public.payments set amount = 250 where label = 'Uplights x4';
+select is((select amount from public.payment_records where voided_at is null), 250.00, 'a new amount is recorded again');
+
 -- ── The couple and anon see nothing ──
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","email":"ana@test.invalid","role":"authenticated"}', true);
 select is((select count(*)::int from public.payment_records), 0, 'a couple sees no records, even their own');
+select throws_ok($$ select public.cross_out_payment_record(1, 'x') $$, '42501', null, 'and can cross nothing out');
 select is((select count(*)::int from public.payments) > 0, true, 'while still reading their lines');
 reset role;
 set local role anon;
@@ -88,6 +99,15 @@ select public.sync_wave_records('00000000-0000-0000-0000-0000000000c2', 'inv-1',
 select results_eq($$ select source_id, received_on, amount from public.payment_records where source = 'wave' and voided_at is null order by source_id $$,
   $$ values ('p1', '2056-09-03'::date, 1100.00), ('r1', '2057-03-01'::date, -300.00) $$, 'a correction follows Wave, and a refund is a negative row');
 select is((select void_reason from public.payment_records where source_id = 'p2'), 'no longer in Wave', 'a payment gone from Wave is crossed out');
+
+-- A payment Wave now shows as something other than paid keeps its record, and says so.
+select is(public.sync_wave_records('00000000-0000-0000-0000-0000000000c2', 'inv-1',
+  '[{"id":"p1","held":true},{"id":"new","held":true},{"id":"r1","date":"2057-03-01","amount":-300,"method":"card"}]'), 1, 'one recorded payment is held');
+select is((select count(*)::int from public.payment_records where source = 'wave' and voided_at is null), 2, 'it still stands, and an unrecorded one is not added');
+
+-- A slower pull that read Wave earlier must not undo a newer one.
+select is(public.sync_wave_records('00000000-0000-0000-0000-0000000000c2', 'inv-1', '[]', clock_timestamp() - interval '20 seconds'), 0, 'an older reading is ignored');
+select is((select count(*)::int from public.payment_records where source = 'wave' and voided_at is null), 2, 'and changes nothing');
 
 -- Another invoice's pull leaves this one alone.
 select public.sync_wave_records('00000000-0000-0000-0000-0000000000c2', 'inv-2', '[]');

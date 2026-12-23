@@ -28,7 +28,8 @@ create index payment_records_line_idx on public.payment_records (line_id);
 alter table public.payment_records enable row level security;
 create policy payment_records_admin_read on public.payment_records
   for select to authenticated using (public.is_admin());
--- Read-only even for the admin: the trigger and the pull are the only writers.
+-- Read-only even for the admin: the trigger, the pull and cross_out_payment_record
+-- are the only writers.
 revoke all on public.payment_records from anon, authenticated;
 grant select on public.payment_records to authenticated;
 
@@ -41,6 +42,13 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare
   v_reason text;
 begin
+  -- A rename or a new due date is not a payment change, and must not bring back a
+  -- record Chris crossed out.
+  if tg_op = 'UPDATE' and (new.client_id, new.wave_id, new.paid_on, new.amount, new.note)
+       is not distinct from (old.client_id, old.wave_id, old.paid_on, old.amount, old.note) then
+    return null;
+  end if;
+
   if tg_op = 'DELETE' then
     v_reason := 'line deleted';
   elsif new.wave_id is not null then
@@ -80,15 +88,24 @@ create trigger record_typed_line
 -- ── Pull from Wave ──
 -- p_rows is every payment Wave shows on the invoice now: [{id, date, amount, method}].
 -- One transaction: new ones are added, changed ones follow Wave, and ones Wave no
--- longer has are crossed out.
-create or replace function public.sync_wave_records(p_client_id uuid, p_doc_id text, p_rows jsonb)
-returns void language plpgsql security definer set search_path = public as $$
+-- longer has are crossed out. {id, held: true} is a payment Wave shows as something
+-- other than paid: it is never added, and one already recorded is left for Chris to
+-- check. Returns how many of those there are.
+create or replace function public.sync_wave_records(
+  p_client_id uuid, p_doc_id text, p_rows jsonb, p_read_at timestamptz default clock_timestamp())
+returns int language plpgsql security definer set search_path = public as $$
 begin
   if p_doc_id is null or p_rows is null or jsonb_typeof(p_rows) <> 'array' then
     raise exception 'sync_wave_records needs an invoice id and a list' using errcode = '22023';
   end if;
   -- Two pulls of one invoice at once take turns.
   perform pg_advisory_xact_lock(hashtext('payment_records:' || p_doc_id));
+
+  -- Wave was read before another pull saved its changes: the newer one stands.
+  if exists (select 1 from public.payment_records
+              where source = 'wave' and source_doc = p_doc_id and updated_at > p_read_at) then
+    return 0;
+  end if;
 
   update public.payment_records r
      set voided_at = clock_timestamp(), void_reason = 'no longer in Wave', updated_at = clock_timestamp()
@@ -98,6 +115,7 @@ begin
   insert into public.payment_records (client_id, source, source_id, source_doc, received_on, amount, note)
   select p_client_id, 'wave', x->>'id', p_doc_id, (x->>'date')::date, (x->>'amount')::numeric, x->>'method'
     from jsonb_array_elements(p_rows) x
+   where not coalesce((x->>'held')::boolean, false)
   -- client_id too: wave-sync refuses an invoice another wedding still uses, so a
   -- different wedding here means the first pull was into the wrong one.
   on conflict (source, source_id) where voided_at is null do update
@@ -105,9 +123,36 @@ begin
          amount = excluded.amount, note = excluded.note, updated_at = clock_timestamp()
    where (payment_records.client_id, payment_records.source_doc, payment_records.received_on, payment_records.amount, payment_records.note)
          is distinct from (excluded.client_id, excluded.source_doc, excluded.received_on, excluded.amount, excluded.note);
+
+  return (select count(*)::int
+            from jsonb_array_elements(p_rows) x
+            join public.payment_records r on r.source = 'wave' and r.source_id = x->>'id' and r.voided_at is null
+           where coalesce((x->>'held')::boolean, false));
 end $$;
-revoke all on function public.sync_wave_records(uuid, text, jsonb) from public, anon, authenticated;
-grant execute on function public.sync_wave_records(uuid, text, jsonb) to service_role;
+revoke all on function public.sync_wave_records(uuid, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function public.sync_wave_records(uuid, text, jsonb, timestamptz) to service_role;
+
+-- ── Cross out by hand ──
+-- For the same money recorded from two places: a typed line that is also in Wave,
+-- or a payment on an invoice since deleted there, which no pull can reach.
+create or replace function public.cross_out_payment_record(p_id bigint, p_reason text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  if coalesce(length(trim(p_reason)), 0) not between 1 and 200 then
+    raise exception 'Give a short reason.' using errcode = '22023';
+  end if;
+  update public.payment_records
+     set voided_at = clock_timestamp(), void_reason = trim(p_reason), updated_at = clock_timestamp()
+   where id = p_id and voided_at is null;
+  if not found then
+    raise exception 'That record is already crossed out.' using errcode = 'P0002';
+  end if;
+end $$;
+revoke all on function public.cross_out_payment_record(bigint, text) from public, anon;
+grant execute on function public.cross_out_payment_record(bigint, text) to authenticated;
 
 -- Typed lines already paid. Lines on a Wave invoice fill in on their next pull.
 insert into public.payment_records (client_id, line_id, source, source_id, received_on, amount, note)
