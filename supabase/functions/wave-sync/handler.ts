@@ -2,7 +2,7 @@
 // each path is tested without Wave, a database or storage.
 import { bearer } from "../_shared/admin.ts";
 import { planSync, sameCouple, type Existing } from "./plan.ts";
-import type { WaveDoc } from "./wave.ts";
+import type { WaveDoc, WavePayment } from "./wave.ts";
 
 export type ClientRow = { id: string; name: string; chosen_estimate_id: string | null; wedding_date?: string | null; balance_days?: number };
 export type Deps = {
@@ -17,6 +17,9 @@ export type Deps = {
   saveEstimate: (clientId: string, id: string | null, row: Record<string, unknown>) => Promise<string>;
   choose: (clientId: string, estimateId: string) => Promise<boolean>; // false: someone picked meanwhile
   saveLine: (clientId: string, id: string | null, row: Record<string, unknown>) => Promise<void>;
+  // Every payment on the invoice now; ones it no longer has are crossed out.
+  // Returns how many recorded payments Wave no longer shows as plainly paid.
+  saveRecords: (clientId: string, docId: string, payments: (WavePayment | { id: string; held: true })[], readAt: string) => Promise<number>;
 };
 
 export const cors = {
@@ -48,6 +51,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   }
   if (!client) return json({ error: "No such wedding." }, 404);
 
+  const readAt = new Date().toISOString();
   let doc: WaveDoc | null;
   try {
     doc = await deps.findDoc(number);
@@ -55,11 +59,13 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     console.error("wave-sync: Wave lookup failed:", e);
     return json({ error: `Couldn't reach Wave (${msg(e)}). Nothing was changed.` }, 502);
   }
-  if (!doc) return json({ error: `Wave has no invoice or estimate numbered ${number}.` }, 404);
+  // Nothing can be pulled from a deleted invoice, so its recorded payments stay until crossed out by hand.
+  const deleted = " If you deleted the old one in Wave, cross out its payments under Payment records.";
+  if (!doc) return json({ error: `Wave has no invoice or estimate numbered ${number}.${waveId ? deleted : ""}` }, 404);
   // "Pull again" sends the id it pulled last time: a number renumbered or
   // reused in Wave must not quietly swap in a different document.
   if (waveId && doc.id !== waveId) {
-    return json({ error: `Wave #${number} is now a different document than the one pulled before. Nothing was changed.` }, 409);
+    return json({ error: `Wave #${number} is now a different document than the one pulled before. Nothing was changed.${deleted}` }, 409);
   }
   if (!sameCouple(client.name, doc.customer) && body?.confirm !== true) {
     return json({ needsConfirm: true, error: `Wave #${number} is for ${doc.customer}, not ${client.name}.` }, 409);
@@ -124,6 +130,22 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   } catch (e) {
     console.error("wave-sync: payment lines failed:", e);
     return json({ error: `The estimate was saved, but the payment lines weren't (${msg(e)}). Pull again.` }, 500);
+  }
+
+  // The money that arrived, whichever package is chosen. After the lines: a typed
+  // line this invoice took over has dropped its own record by now, so a failure
+  // here leaves a payment missing (the admin page says so), never counted twice.
+  if (doc.kind === "invoice") {
+    try {
+      const held = await deps.saveRecords(client.id, doc.id, [
+        ...doc.payments.filter((p) => p.amount !== 0),
+        ...doc.unsettled.map((id) => ({ id, held: true as const })),
+      ], readAt);
+      if (held) warnings.push(`Wave no longer shows ${held === 1 ? "a recorded payment" : `${held} recorded payments`} as paid. The payment records were left as they were: check ${held === 1 ? "it" : "them"} in Wave, and cross out anything you didn't keep.`);
+    } catch (e) {
+      console.error("wave-sync: payment records failed:", e);
+      return json({ error: `The estimate and payment lines were saved, but the payment records weren't (${msg(e)}). Pull again.` }, 500);
+    }
   }
 
   return json({

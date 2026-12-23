@@ -7,7 +7,7 @@ const invoice = (over: Partial<WaveDoc> = {}): WaveDoc => ({
   kind: "invoice", id: "inv-1", status: "SENT", number: "270101", title: "Wedding Music Invoice", customer: "Ana Smith and Ben Jones",
   dueDate: "2027-05-01", modifiedAt: "2027-01-02T10:00:00.000Z", total: 3000, subtotal: 3100, amountDue: 3000,
   depositTotal: null, items: [{ name: "PA Speaker", description: "", qty: 2, unitPrice: 250 }],
-  discounts: [{ name: "bonus uplights", amount: 100 }], payments: [],
+  discounts: [{ name: "bonus uplights", amount: 100 }], payments: [], unsettled: [],
   pdfUrl: "https://wave/x.pdf", viewUrl: "https://wave/view", ...over,
 });
 const est = (over: Partial<EstimateRow> = {}): EstimateRow => ({

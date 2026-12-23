@@ -99,4 +99,10 @@ Deno.serve((req) => handle(req, {
       : await rest("payments", { method: "POST", body: JSON.stringify({ ...row, client_id: clientId }) });
     if (!rows.length) throw new Error("a payment line was deleted while this ran");
   },
+
+  async saveRecords(clientId, docId, payments, readAt) {
+    return await rest("rpc/sync_wave_records", {
+      method: "POST", body: JSON.stringify({ p_client_id: clientId, p_doc_id: docId, p_rows: payments, p_read_at: readAt }),
+    });
+  },
 }));
