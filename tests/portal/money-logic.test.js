@@ -1,7 +1,8 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   balanceAmount, formatUSD, hasPartialPayment, lineAmount, markPaidChanges, moneyCardLine as cardLine, nextDue, orderLines,
-  packageLine, paidToDate, paymentPayload, safeHttpsUrl, shortDate,
+  packageLine, paidToDate, paymentPayload, recordGaps, recordLine, safeHttpsUrl, shortDate,
+  paidWithoutAmount,
 } from "../../assets/portal/money-logic.js";
 
 const lines = [
@@ -130,4 +131,39 @@ Deno.test("a part payment leaves the paid line for Chris to type, never a wrong 
   assertEquals(paidToDate(part, 5000), { paid_to_date: "", balance_due: "" });
   assertEquals(hasPartialPayment(lines), false);
   assertEquals(hasPartialPayment([{ ...lines[0], note: "$1,000.00 paid so far" }]), false); // paid since
+});
+
+// ── Payment records (admin only) ──
+const waveLine = (over) => ({ id: "w", kind: "deposit", label: "Deposit", amount: 1000, paid_on: "2027-01-01", wave_id: "inv-1#deposit", ...over });
+const waveRec = (over) => ({ source: "wave", source_doc: "inv-1", amount: 1000, received_on: "2027-01-01", note: "card", voided_at: null, ...over });
+
+Deno.test("recordGaps: a Wave line marked paid here but missing in Wave", () => {
+  assertEquals(recordGaps([waveLine()], [], 3000), [{ doc: "inv-1", marked: 1000, recorded: 0 }]);
+  assertEquals(recordGaps([waveLine()], [waveRec()], 3000), []);
+  assertEquals(recordGaps([waveLine()], [waveRec({ voided_at: "2027-02-01T00:00:00Z" })], 3000), [{ doc: "inv-1", marked: 1000, recorded: 0 }]);
+});
+
+Deno.test("recordGaps: adds up all of an invoice's lines and payments, refunds included", () => {
+  const both = [waveLine(), waveLine({ id: "b", kind: "balance", amount: 2000, wave_id: "inv-1#balance" })];
+  assertEquals(recordGaps(both, [waveRec({ amount: "3000.00" })], 3000), []);
+  assertEquals(recordGaps(both, [waveRec({ amount: 3000 }), waveRec({ amount: -300 })], 3000), [{ doc: "inv-1", marked: 3000, recorded: 2700 }]);
+});
+
+Deno.test("recordGaps: a part payment, a typed line, and another invoice's money are not gaps", () => {
+  assertEquals(recordGaps([waveLine({ paid_on: null })], [waveRec({ amount: 400 })], 3000), []);
+  assertEquals(recordGaps([waveLine({ wave_id: null })], [], 3000), []);
+  assertEquals(recordGaps([waveLine()], [waveRec({ source_doc: "inv-2" })], 3000), [{ doc: "inv-1", marked: 1000, recorded: 0 }]);
+  assertEquals(recordGaps([waveLine({ amount: 0.1 }), waveLine({ id: "2", amount: 0.2 })], [waveRec({ amount: 0.3 })], 3000), []);
+});
+
+Deno.test("paidWithoutAmount: a typed line marked paid with a blank amount can't be recorded", () => {
+  const blank = { id: "b", kind: "balance", label: "Balance", amount: null, paid_on: "2027-01-01", wave_id: null };
+  assertEquals(paidWithoutAmount([blank, { ...blank, paid_on: null }, { ...blank, amount: 0 }, { ...blank, amount: "5.00" }, { ...blank, wave_id: "inv-1#balance" }]), [blank]);
+});
+
+Deno.test("recordLine: payments, refunds and crossed-out rows read differently", () => {
+  assertEquals(recordLine(waveRec()), "2027-01-01 · $1,000.00 · Wave · card");
+  assertEquals(recordLine(waveRec({ amount: -300, note: null })), "2027-01-01 · Refund $300.00 · Wave");
+  assertEquals(recordLine(waveRec({ source: "manual", note: null, voided_at: "x", void_reason: "marked unpaid" })),
+    "2027-01-01 · $1,000.00 · Marked paid by you (crossed out: marked unpaid)");
 });

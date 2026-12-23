@@ -122,6 +122,35 @@ export function safeHttpsUrl(u) {
   }
 }
 
+// ── Payment records (admin only): the money that arrived, one row per payment ──
+
+// Wave invoices with more marked paid here than Wave has recorded: a payment Chris
+// marked paid before entering it in Wave, a refund, or an invoice not pulled since
+// records began. More in Wave than here is just a part payment.
+export function recordGaps(lines, records, chosenTotal) {
+  const marked = new Map(), recorded = new Map();
+  const add = (map, key, n) => map.set(key, round2((map.get(key) || 0) + (num(n) || 0)));
+  for (const l of lines) {
+    if (l.wave_id && l.paid_on) add(marked, l.wave_id.split("#")[0], lineAmount(l, lines, chosenTotal));
+  }
+  for (const r of records) if (r.source === "wave" && !r.voided_at) add(recorded, r.source_doc, r.amount);
+  return [...marked].map(([doc, n]) => ({ doc, marked: n, recorded: recorded.get(doc) || 0 }))
+    .filter((g) => g.marked > g.recorded);
+}
+
+// A balance given a paid date through Edit can keep its blank (worked out) amount,
+// and a payment with no amount can't be recorded.
+export function paidWithoutAmount(lines) {
+  return lines.filter((l) => !l.wave_id && l.paid_on && num(l.amount) === null);
+}
+
+const SOURCES = { manual: "Marked paid by you", wave: "Wave", stripe: "Stripe" };
+export function recordLine(r) {
+  const amount = num(r.amount);
+  return [r.received_on, amount < 0 ? `Refund ${formatUSD(-amount)}` : formatUSD(amount), SOURCES[r.source] || r.source, r.note]
+    .filter(Boolean).join(" · ") + (r.voided_at ? ` (crossed out: ${r.void_reason})` : "");
+}
+
 // Admin form -> payments row. Strings in, typed values out.
 export function paymentPayload({ kind, label, amount, due, wave, paid, note }) {
   if (!KINDS.includes(kind)) return { ok: false, error: "Pick deposit, balance or extra." };

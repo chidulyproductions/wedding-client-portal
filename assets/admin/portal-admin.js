@@ -58,18 +58,21 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
   openDialog(d);
 
   const [{ data: client, error: cErr }, { data: members, error: mErr }, { data: todos, error: tErr },
-         { data: estimates, error: eErr }, { data: payments, error: pErr }] = await Promise.all([
+         { data: estimates, error: eErr }, { data: payments, error: pErr },
+         { data: records, error: rErr }] = await Promise.all([
     sb.from("clients").select("*").eq("id", clientId).single(),
     sb.from("client_members").select("*").eq("client_id", clientId).is("removed_at", null).order("created_at"),
     sb.from("todos").select("*").eq("client_id", clientId).order("sort"),
     sb.from("estimates").select("*").eq("client_id", clientId),
     sb.from("payments").select("*").eq("client_id", clientId),
+    sb.from("payment_records").select("*").eq("client_id", clientId).order("received_on").order("id"),
   ]);
   if (cErr) { d.replaceChildren(note("Couldn't load: " + cErr.message, true)); return; }
   const status = el("div");
   // An empty list must mean "none", never "the query failed".
   const loadErrors = [mErr && "people: " + mErr.message, tErr && "to-dos: " + tErr.message,
-    eErr && "estimates: " + eErr.message, pErr && "payments: " + pErr.message].filter(Boolean);
+    eErr && "estimates: " + eErr.message, pErr && "payments: " + pErr.message,
+    rErr && "payment records: " + rErr.message].filter(Boolean);
   if (loadErrors.length) status.append(note("Couldn't load " + loadErrors.join("; ") + ". Close and reopen to retry.", true));
   const refresh = () => window.openPortalPanel(clientId);
 
@@ -188,7 +191,7 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
   d.replaceChildren(
     el("h2", { textContent: `${client.name} · portal ${client.portal_on ? "ON" : "off"}` }), sw,
     el("h3", { textContent: "Venue" }), venue, saveVenue,
-    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], status, refresh, waveFlash,
+    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], records: rErr ? null : records || [], status, refresh, waveFlash,
       reopen: (flash) => window.openPortalPanel(clientId, flash) }),
     ...contractSections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], refresh }),
     el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, newRole, addMember,

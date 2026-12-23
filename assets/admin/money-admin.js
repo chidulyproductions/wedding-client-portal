@@ -2,12 +2,12 @@
 // payment lines. Every database value is rendered with textContent via el().
 
 import { defaultDeposit, estimatePayload, orderEstimates } from "/assets/portal/estimates-logic.js";
-import { formatUSD, lineAmount, markPaidChanges, orderLines, paymentPayload } from "/assets/portal/money-logic.js";
+import { formatUSD, lineAmount, markPaidChanges, orderLines, paidWithoutAmount, paymentPayload, recordGaps, recordLine } from "/assets/portal/money-logic.js";
 
 const STAGES = [["quoted", "Quoted"], ["booked", "Booked"], ["closed", "Closed"]];
 const KINDS = [["deposit", "Deposit"], ["balance", "Balance"], ["extra", "Extra"]];
 
-export function moneySections({ sb, el, note, client, clientId, estimates, payments, status, refresh, waveFlash, reopen }) {
+export function moneySections({ sb, el, note, client, clientId, estimates, payments, records, status, refresh, waveFlash, reopen }) {
   const say = (text, isError = false) => status.replaceChildren(note(text, isError));
   const btn = (text, onClick) => el("button", { className: "action-btn", textContent: text, on: { click: onClick } });
   const options = (pairs, current) => pairs.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === current }));
@@ -226,6 +226,22 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
     refresh();
   });
 
+  // ── Payment records: what actually arrived. Read-only; never shown to the couple. ──
+  // records is null when they couldn't be loaded (the panel says so), which must
+  // not read as "Wave has nothing".
+  const gaps = records ? recordGaps(lines, records, chosenTotal) : [];
+  const recordRows = [
+    ...gaps.map((g) => {
+      const inv = estimates.find((e) => e.wave_id === g.doc);
+      const name = `invoice${inv?.wave_number ? " #" + inv.wave_number : ""}`;
+      return note(`${formatUSD(g.marked)} is marked paid on Wave ${name}, but the payment records have ${formatUSD(g.recorded)} from Wave. ` +
+        `If a payment isn't in Wave yet, record it there. Then press Pull again on that invoice above.`, true);
+    }),
+    ...paidWithoutAmount(lines).map((l) => note(`${l.label} is marked paid but has no amount, so it isn't recorded. Press Edit and type what was paid.`, true)),
+    ...(records || []).map((r) => el("div", { className: "todo-row" }, el("span", { textContent: recordLine(r) }))),
+    records && !records.length ? el("p", { textContent: "No payments recorded yet." }) : null,
+  ];
+
   return [
     el("h3", { textContent: "Stage" }), stage, saveStage,
     el("h3", { textContent: "Estimates" }),
@@ -236,5 +252,6 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
     el("h3", { textContent: "Payments" }),
     ...paymentRows,
     el("div", {}, ...newLine.nodes, addLine),
+    el("h3", { textContent: "Payment records" }), ...recordRows,
   ].filter(Boolean);
 }

@@ -2,7 +2,7 @@
 // each path is tested without Wave, a database or storage.
 import { bearer } from "../_shared/admin.ts";
 import { planSync, sameCouple, type Existing } from "./plan.ts";
-import type { WaveDoc } from "./wave.ts";
+import type { WaveDoc, WavePayment } from "./wave.ts";
 
 export type ClientRow = { id: string; name: string; chosen_estimate_id: string | null; wedding_date?: string | null; balance_days?: number };
 export type Deps = {
@@ -17,6 +17,8 @@ export type Deps = {
   saveEstimate: (clientId: string, id: string | null, row: Record<string, unknown>) => Promise<string>;
   choose: (clientId: string, estimateId: string) => Promise<boolean>; // false: someone picked meanwhile
   saveLine: (clientId: string, id: string | null, row: Record<string, unknown>) => Promise<void>;
+  // Every payment on the invoice now; ones it no longer has are crossed out.
+  saveRecords: (clientId: string, docId: string, payments: WavePayment[]) => Promise<void>;
 };
 
 export const cors = {
@@ -124,6 +126,18 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   } catch (e) {
     console.error("wave-sync: payment lines failed:", e);
     return json({ error: `The estimate was saved, but the payment lines weren't (${msg(e)}). Pull again.` }, 500);
+  }
+
+  // The money that arrived, whichever package is chosen. After the lines: a typed
+  // line this invoice took over has dropped its own record by now, so a failure
+  // here leaves a payment missing (the admin page says so), never counted twice.
+  if (doc.kind === "invoice") {
+    try {
+      await deps.saveRecords(client.id, doc.id, doc.payments.filter((p) => p.amount !== 0));
+    } catch (e) {
+      console.error("wave-sync: payment records failed:", e);
+      return json({ error: `The estimate and payment lines were saved, but the payment records weren't (${msg(e)}). Pull again.` }, 500);
+    }
   }
 
   return json({

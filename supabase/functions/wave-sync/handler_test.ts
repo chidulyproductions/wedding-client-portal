@@ -19,6 +19,7 @@ function deps(over: Partial<Deps> = {}) {
     saveEstimate: async (_c, id, row) => { log.push(`saveEstimate ${id} pdf=${row.pdf_path ?? "-"}`); return id ?? "e-new"; },
     choose: async (_c, id) => { log.push("choose " + id); return true; },
     saveLine: async (_c, id, row) => { log.push(`saveLine ${id} ${row.kind}`); },
+    saveRecords: async (_c, docId, rows) => { log.push(`saveRecords ${docId} ${rows.map((r) => `${r.id}:${r.amount}`).join(",")}`); },
     ...over,
   };
   return { d, log };
@@ -58,13 +59,13 @@ Deno.test("another couple's invoice needs confirming", async () => {
   assertEquals((await handle(req({ clientId: CID, number: "270101", confirm: true }), d)).status, 200);
 });
 
-Deno.test("full pull: PDF, estimate, pick, then lines, in that order", async () => {
+Deno.test("full pull: PDF, estimate, pick, lines, then payment records, in that order", async () => {
   const { d, log } = deps();
   const r = await handle(req({ clientId: CID, number: "270101" }), d);
   const body = await r.json();
   assertEquals(r.status, 200);
   assertEquals([body.kind, body.estimateId, body.lines, body.chosen, body.label], ["invoice", "e-new", 2, true, "Your package"]);
-  assertEquals(log, ["storePdf", `saveEstimate null pdf=${CID}/new.pdf`, "choose e-new", "saveLine null deposit", "saveLine null balance"]);
+  assertEquals(log, ["storePdf", `saveEstimate null pdf=${CID}/new.pdf`, "choose e-new", "saveLine null deposit", "saveLine null balance", "saveRecords inv-1 p1:1000,p2:500"]);
 });
 
 Deno.test("a re-pull with a changed document swaps the PDF and drops the old file", async () => {
@@ -143,4 +144,35 @@ for (const [days, due] of [[7, "2057-05-29"], [30, "2057-05-06"]] as const) Deno
   });
   assertEquals((await handle(req({ clientId: CID, number: "270101" }), d)).status, 200);
   assertEquals(rows.find((r) => r.kind === "balance")?.due_date, due);
+});
+
+// ── Payment records (docs/designs/payment-records.md) ──
+Deno.test("an estimate's pull records no payments", async () => {
+  const { d, log } = deps({ findDoc: async () => ({ ...DOC, kind: "estimate" as const }) });
+  assertEquals((await handle(req({ clientId: CID, number: "270101" }), d)).status, 200);
+  assertEquals(log.some((l) => l.startsWith("saveRecords")), false);
+});
+
+Deno.test("payments are recorded even when the invoice isn't the couple's package", async () => {
+  const { d, log } = deps({ getClient: async (id) => ({ id, name: "Ana & Ben", chosen_estimate_id: "other" }) });
+  const body = await (await handle(req({ clientId: CID, number: "270101" }), d)).json();
+  assertEquals(body.lines, 0);
+  assertEquals(log.at(-1), "saveRecords inv-1 p1:1000,p2:500");
+});
+
+Deno.test("an invoice with no payments left still syncs, so removed ones are crossed out; $0 rows are skipped", async () => {
+  const none = deps({ findDoc: async () => ({ ...DOC, payments: [] }) });
+  await handle(req({ clientId: CID, number: "270101" }), none.d);
+  assertEquals(none.log.at(-1), "saveRecords inv-1 ");
+  const zero = deps({ findDoc: async () => ({ ...DOC, payments: [{ id: "z", date: "2027-01-01", amount: 0, method: null }] }) });
+  await handle(req({ clientId: CID, number: "270101" }), zero.d);
+  assertEquals(zero.log.at(-1), "saveRecords inv-1 ");
+});
+
+Deno.test("a failed record save says to pull again", async () => {
+  const { d } = deps({ saveRecords: async () => { throw new Error("boom"); } });
+  const r = await handle(req({ clientId: CID, number: "270101" }), d);
+  assertEquals(r.status, 500);
+  const { error } = await r.json();
+  assertEquals([error.includes("payment records"), error.includes("Pull again")], [true, true]);
 });
