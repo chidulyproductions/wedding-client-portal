@@ -1,5 +1,8 @@
 # Leaving Wave
 
+**Parked 2026-12-23 (Chris):** the Stripe step waits until the portal is finished. The February 1 date below no longer
+holds; pick a new one when this restarts. Until then, invoices that need online payment stay in Wave.
+
 **Status:** approved by Chris 2026-12-22: the portal plus Stripe, with new bookings from February 1, 2027. Slice 1
 (payment records, `docs/designs/payment-records.md`) and slice 2 (the estimate and invoice maker,
 `docs/designs/estimate-invoice-maker.md`) are built; nothing has changed in Wave or any payment account.

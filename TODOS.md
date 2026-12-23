@@ -76,8 +76,8 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 - **Lawyer:** Chris may have an Oregon lawyer read v3 (said 2026-12-22). The questions are at the end of that file.
 - **Decide about couples holding an unsigned v2 contract:** reissue on v3 or leave it. Needs Chris's yes per wedding.
 
-## Move Invoicing Off Wave
-**Priority:** P2 | **Effort:** L
+## Move Invoicing Off Wave (Stripe parked)
+**Priority:** P3 | **Effort:** L
 **Depends on:** Chris's Stripe account (slice 3)
 **Deferred because:** it came up during the contract review (2026-12-22) and is its own project.
 
@@ -87,6 +87,9 @@ the direction the same day: invoices made in the portal with Stripe for cards, f
 2027. Open Wave invoices are paid off where they are, and Wave stays as a read-only record. Built so far: payment
 records and the estimate and invoice maker (slices 1 and 2 of `docs/plans/leave-wave.md`). Next is slice 3, the Stripe
 pay page, which needs Chris's Stripe account. Until it exists a portal invoice has no Pay button.
+
+**Parked by Chris 2026-12-23:** slice 3 (Stripe) waits until the portal is finished, so the February 1 switch is off and
+has no new date. Until then, invoices that need online payment stay in Wave.
 
 ## Wave Sync Follow-ups (from the Pull from Wave build, 2026-12-15)
 
