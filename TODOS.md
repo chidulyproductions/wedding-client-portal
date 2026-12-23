@@ -115,3 +115,10 @@ has no new date. Until then, invoices that need online payment stay in Wave.
 **Deferred because:** Chris hid it from everyone on 2026-12-22 ("could be read as homework vibes"); empty song choices on the Music page are the cue instead.
 
 Hidden by the empty role lists for `todos` in `assets/portal/nav.js`. If it returns, reword the template first: "Pick your ceremony songs" and the like put the couple in charge of the music, which is Chris's job. If it never does, remove `todos.html`, the `todo_*` functions and the seeding trigger, but keep Chris's private items in the Portal panel.
+
+## Practice Run Findings (made-up wedding "Test Jordan & Casey", started 2026-12-23)
+**Priority:** P4 | **Effort:** S
+**Deferred because:** cosmetic, admin only; collected here so the run isn't interrupted.
+
+- The "Wave invoice link" box in the Portal panel's payment form is an unstyled white box: the `#portal-dialog` input rule in `admin.html` leaves out `input[type="url"]`.
+- When the run is finished, archive the wedding. It can't be deleted once it has a contract.
