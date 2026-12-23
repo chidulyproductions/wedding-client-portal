@@ -42,3 +42,20 @@
 .lead .total { font-size: 1.6rem; margin-top: 8px; }
 .lead .meta { font-size: .9rem; color: var(--gray); }
 .lead .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+/* Next steps: finished, now, later. Only "now" and the finished ones explain themselves. */
+.steps { list-style: none; margin: 0 0 24px; padding: 0; }
+.steps li { display: flex; gap: 12px; align-items: flex-start; padding: 7px 0; }
+.steps .dot { flex: none; width: 24px; height: 24px; border: 1.5px solid var(--accent); border-radius: 50%; color: var(--accent); font-size: .8rem; line-height: 21px; text-align: center; }
+.steps .done .dot { background: var(--accent); color: #fff; }
+.steps .later { color: var(--gray); }
+.steps .later .dot { border-color: var(--gray); color: var(--gray); }
+.steps .meta { font-size: .9rem; color: var(--gray); }
+.steps a { color: inherit; }
+.sub:empty { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* How to pay (portal invoices) */
+#ways h3 { font-size: 1rem; margin: 20px 0 4px; }
+#ways .meta { font-size: .9rem; color: var(--gray); }
+.way { display: flex; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.way .what { flex: 1; min-width: 0; }
+.way .to { overflow-wrap: anywhere; user-select: all; }

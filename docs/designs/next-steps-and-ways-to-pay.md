@@ -1,6 +1,6 @@
 # Next steps and ways to pay on the Booking page
 
-Status: **draft, waiting for Chris's OK** (2026-12-23). Tier 1: it sits on the page where couples sign and pay.
+Status: approved and built 2026-12-23. Tier 1: it sits on the page where couples sign and pay.
 No payment details in this file. The repo is public, so they live only in the database.
 
 ## Why
@@ -20,7 +20,8 @@ Once they signed, a portal invoice's deposit said "Ask Chris how to pay."
 
 - Only the current step has a line of explanation. The others are just their names, so it reads as progress, not homework.
 - Once the deposit is marked paid, the steps are replaced by one line: "You're booked. Chris has your deposit."
-  If the contract isn't signed, that line is left out and the steps stay.
+  If a portal invoice's contract is still waiting to be signed, that line is left out and the steps stay.
+- No steps where they'd be wrong: a wedding booked without a pick, or a Wave deposit whose contract isn't in the portal.
 - The page never promises an email. Chris sends everything.
 - A planner sees the same steps, with "The couple signs the contract" for step 2.
 - Home's Booking card follows the same order, so the two can't disagree. Today it says "pay your deposit" while the
@@ -39,8 +40,8 @@ Once they signed, a portal invoice's deposit said "Ask Chris how to pay."
 
 ### 3. After the expiration date
 
-If the deposit is still unpaid, step 3 becomes "This offer expired January 22, 2027. Check with Chris before paying."
-and the ways to pay are hidden. Moving the deposit's due date opens them again. This settles the P3 in `TODOS.md`.
+If the deposit is still unpaid, the current step becomes "This offer expired Jan 22, 2027. Check with Chris before
+going ahead." and the ways to pay are hidden. Moving the deposit's due date opens them again. This settles the P3 in `TODOS.md`.
 
 ## What Chris sees
 
@@ -50,7 +51,7 @@ optional https link and an optional short note. A change shows on every couple's
 ## Which weddings
 
 - **Portal invoices:** steps and ways to pay.
-- **Wave invoices:** the steps, and Pay on Wave as it is now. No list of other ways: contract v2 doesn't name Zelle.
+- **Wave invoices:** the steps until the deposit is paid, and Pay on Wave as it is now. No list of other ways: contract v2 doesn't name Zelle.
 - All four real weddings have paid their deposits, so none of them changes until a new booking starts.
 
 ## Limits

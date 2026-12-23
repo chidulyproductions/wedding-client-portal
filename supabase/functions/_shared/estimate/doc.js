@@ -63,13 +63,19 @@ export function depositTerms(e, balanceDays) {
 // (depositPaid(), booking-logic.js). It is the day the deposit is due, so the two can't
 // disagree when Chris gives a couple longer. A Wave invoice is Wave's own page.
 export function invoiceExpiration(e, lines) {
-  if (!e?.number || !isInvoice(e)) return "";
+  const day = isInvoice(e) ? offerEnds(e, lines) : "";
+  return day && `Expiration date: ${longDate(day)}, if the deposit isn't paid by then`;
+}
+
+// The last day (YYYY-MM-DD) a portal estimate or unpaid invoice is good for, or "".
+export function offerEnds(e, lines) {
+  if (!e?.number) return "";
+  if (!isInvoice(e)) return e.expires_on;
   const deposits = lines.filter((l) => l.kind === "deposit");
   // With no deposit line (Chris deleted it), the package's own deposit is still owed.
   const settles = deposits.length ? deposits : lines.filter((l) => l.kind === "balance");
   if (settles.some((l) => l.paid_on) || (!deposits.length && !(Number(e.deposit) > 0))) return "";
-  const day = deposits.map((l) => l.due_date ?? e.expires_on).sort().at(-1) ?? e.expires_on;
-  return `Expiration date: ${longDate(day)}, if the deposit isn't paid by then`;
+  return deposits.map((l) => l.due_date ?? e.expires_on).sort().at(-1) ?? e.expires_on;
 }
 
 // What an invoice shows under its total. `added` is the part of the extra lines that the

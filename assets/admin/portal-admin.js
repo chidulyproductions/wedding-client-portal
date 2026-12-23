@@ -7,6 +7,7 @@ import { editPayload } from "/assets/portal/todos-logic.js";
 import { moneySections } from "/assets/admin/money-admin.js";
 import { priceListPanel } from "/assets/admin/estimate-maker.js";
 import { contractSections } from "/assets/admin/contract-admin.js";
+import { waysToPayPanel } from "/assets/admin/ways-to-pay.js";
 
 const sb = window.__adminSb;
 const dlg = () => document.getElementById("portal-dialog");
@@ -209,6 +210,13 @@ window.openPriceListPanel = async function openPriceListPanel() {
   d.replaceChildren(el("p", { textContent: "Loading…" }));
   openDialog(d);
   await priceListPanel({ sb, el, note, dialog: d });
+};
+
+window.openWaysToPayPanel = async function openWaysToPayPanel() {
+  const d = dlg();
+  d.replaceChildren(el("p", { textContent: "Loading…" }));
+  openDialog(d);
+  await waysToPayPanel({ sb, el, note, dialog: d });
 };
 
 window.openTemplatePanel = async function openTemplatePanel() {

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { cents, coupleSees, depositTerms, docNumber, docSubhead, docTitle, invoiceExpiration, invoiceMoney, isExpired, lineItems } from "./doc.js";
+import { cents, coupleSees, depositTerms, docNumber, docSubhead, docTitle, invoiceExpiration, invoiceMoney, isExpired, lineItems, offerEnds } from "./doc.js";
 import { lineAmount } from "../../../../assets/portal/money-logic.js";
 
 const est = { number: "CD-570605-P", kind: "estimate", label: "Pro", total: 5000, deposit: 2500, expires_on: "2056-12-31", published_at: "x" };
@@ -91,4 +91,9 @@ Deno.test("invoiceExpiration: shown until the deposit is paid, and never at odds
   assertEquals(invoiceExpiration({ ...inv, deposit: 0 }, [balance]), "");
   assertEquals(invoiceExpiration(est, [dep("2056-12-31")]), "");
   assertEquals(invoiceExpiration({ wave_kind: "invoice", wave_number: "12" }, [dep("2056-12-31")]), "");
+});
+Deno.test("offerEnds: an estimate's own date, an unpaid invoice's deposit date, nothing for Wave or once paid", () => {
+  const inv = { ...est, kind: "invoice" }, dep = { kind: "deposit", due_date: "2057-01-15", paid_on: null };
+  assertEquals([offerEnds(est, []), offerEnds(inv, [dep]), offerEnds(inv, [{ ...dep, paid_on: "2056-12-10" }]), offerEnds({ wave_kind: "invoice" }, [dep]), offerEnds(null, [])],
+    ["2056-12-31", "2057-01-15", "", "", ""]);
 });

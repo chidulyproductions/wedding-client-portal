@@ -15,6 +15,7 @@
 <main>
   <div class="topbar"><nav class="portal-nav" id="nav" aria-label="Your wedding"><a href="/home">Home</a></nav><button class="btn-quiet" id="out">Sign out</button></div>
   <h1>Booking</h1>
+  <ol class="steps" id="steps" aria-label="Your next steps" hidden></ol>
   <p class="sub" id="intro"></p>
   <div id="lead"></div>
   <section class="section addon" id="addon" hidden>
@@ -25,7 +26,7 @@
     <button class="btn" id="addonSend">Send to Chris</button>
   </section>
   <section class="section" id="contract" hidden><h2>Your contract</h2><div id="contractBody"></div></section>
-  <section class="section" id="money" hidden><h2 id="moneyTitle">Payments</h2><div id="lines"></div></section>
+  <section class="section" id="money" hidden><h2 id="moneyTitle">Payments</h2><div id="lines"></div><div id="ways"></div></section>
   <p class="msg" id="msg" role="status" aria-live="polite"></p>
 </main>
 <script type="module">
@@ -33,9 +34,9 @@
   import { SUPABASE_URL } from "/assets/portal/config.js";
   import { formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
   import { canChoose, chosenEstimate, visibleEstimates } from "/assets/portal/estimates-logic.js";
-  import { coupleSees, docNumber, invoiceExpiration, isExpired, isInvoice, lineItems, longDate } from "/assets/estimate/doc.js";
+  import { coupleSees, docNumber, invoiceExpiration, isExpired, isInvoice, lineItems, longDate, offerEnds } from "/assets/estimate/doc.js";
   import { openEstimatePdf } from "/assets/portal/estimate-pdf.js";
-  import { addonStatusLine, bookingPhase, canSignContract, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
+  import { addonStatusLine, bookingPhase, bookingSteps, canSignContract, depositAllPaid, depositWaitsForContract, pacificDay, waysToPayState } from "/assets/portal/booking-logic.js";
   import { contractBlocks, sha256Hex } from "/assets/contract/render.js";
   import { signaturePad } from "/assets/portal/signature-pad.js";
   import { guardSection, mountNav, weddingParam } from "/assets/portal/nav.js";
@@ -67,6 +68,22 @@
   const chosen = chosenEstimate(estimates, wedding.chosen_estimate_id);
   const total = chosen ? Number(chosen.total) : null;
   const phase = bookingPhase(payments);
+
+  // ── Next steps ──
+  const ends = offerEnds(chosen, payments);
+  const progress = bookingSteps({ stage: wedding.stage, estimates, chosenId: wedding.chosen_estimate_id, payments, contract, role: wedding.role, locked: !!wedding.locked, ends });
+  if (progress) {
+    const box = document.getElementById("steps"); box.hidden = false;
+    progress.steps.forEach((s, i) => {
+      const title = s.key === "pay" && s.state === "now" && !progress.expired && payments.length
+        ? h("a", { href: "#money", textContent: s.title }) : h("span", { textContent: s.title });
+      const li = h("li", { className: s.state }, h("span", { className: "dot", textContent: s.state === "done" ? "✓" : String(i + 1), ariaHidden: "true" }),
+        h("div", {}, title, s.state === "done" ? h("span", { className: "sr-only", textContent: " (done)" }) : null,
+          s.detail ? h("div", { className: "meta", textContent: s.detail }) : null));
+      if (s.state === "now") li.setAttribute("aria-current", "step");
+      box.append(li);
+    });
+  }
 
   async function openPdf(path) {
     const win = window.open("", "_blank");  // inside the click, so popup blockers allow it
@@ -112,8 +129,8 @@
       // Booked without a pick (Chris hasn't recorded one): show every package rather than an empty card.
       const shown = showAll || !chosen ? visibleEstimates(estimates, "quoted", null) : [chosen];
       intro.textContent = !estimates.length ? "Chris hasn't added your estimate yet."
-        : showAll ? "Compare the packages and choose the one you want."
-        : chosen ? "Your package." : "Chris will confirm which package you're booked on.";
+        : showAll ? (progress && !chosen ? "" : "Compare the packages and choose the one you want.")
+        : chosen ? (progress ? "" : "Your package.") : "Chris will confirm which package you're booked on.";
       const grid = h("div", { className: "packages" });
       for (const e of shown) {
         const isPick = chosen && e.id === chosen.id;
@@ -149,7 +166,8 @@
     };
     draw();
   } else {
-    intro.textContent = "Your invoice.";
+    // Portal invoices only: a Wave wedding's contract may live outside the portal.
+    intro.textContent = chosen?.number && isInvoice(chosen) && contract?.status === "signed" && depositAllPaid(payments) ? "You're booked. Chris has your deposit." : "Your invoice.";
     const paid = payments.filter((l) => l.paid_on).reduce((s, l) => s + Number(lineAmount(l, payments, total) || 0), 0);
     const open = orderLines(payments).find((l) => !l.paid_on);
     const openAmt = open ? lineAmount(open, payments, total) : null;
@@ -282,11 +300,16 @@
   // ── Payments ──
   const mBox = document.getElementById("money"), linesBox = document.getElementById("lines");
   const lines = orderLines(payments);
+  const waveButton = (href) => h("a", { className: "btn", textContent: "Pay on Wave", href, target: "_blank", rel: "noopener noreferrer" });
   const blockDeposit = phase === "estimate" && depositWaitsForContract(contract);
-  const shownLines = phase === "estimate" ? lines.filter((x) => x.kind === "deposit") : lines;
+  // A portal invoice with no deposit is paid in one go, so its balance shows from the start;
+  // on any other, once paying it is the step they're on.
+  const upfront = lines.filter((x) => x.kind === "deposit"), portalInvoice = !!chosen?.number && isInvoice(chosen);
+  const shownLines = phase !== "estimate" || (!upfront.length && (portalInvoice || (progress?.now === "pay" && progress.due))) ? lines : upfront;
   if (shownLines.length) {
     mBox.hidden = false;
-    document.getElementById("moneyTitle").textContent = phase === "estimate" ? "Deposit" : "Payments";
+    document.getElementById("moneyTitle").textContent = phase === "estimate" && upfront.length ? "Deposit" : "Payments";
+    const state = waysToPayState({ chosen, payments, contract, ends });
     for (const l of shownLines) {
       const a = lineAmount(l, lines, total);
       const row = h("div", { className: "line" + (l.paid_on ? " paid" : "") },
@@ -296,11 +319,41 @@
         h("div", { className: "amount", textContent: a === null ? "Amount to come" : formatUSD(a) }));
       const link = safeHttpsUrl(l.wave_url);
       if (!l.paid_on && !preview) {
-        if (l.kind === "deposit" && blockDeposit) row.append(h("div", { className: "waiting", textContent: canSignContract(wedding.role) ? "Sign your contract first, then pay your deposit here." : "The deposit can be paid here once the couple signs the contract." }));
-        else if (chosen?.kind === "invoice" && !link && a > 0) row.append(h("div", { className: "waiting", textContent: "Ask Chris how to pay." }));
-        else if (link && (a === null || a > 0)) row.append(h("a", { className: "btn", textContent: "Pay on Wave", href: link, target: "_blank", rel: "noopener noreferrer" }));
+        if (portalInvoice) { if (link && a > 0 && state === "show") row.append(waveButton(link)); }
+        else if (l.kind === "deposit" && blockDeposit) row.append(h("div", { className: "waiting", textContent: canSignContract(wedding.role) ? "Sign your contract first, then pay your deposit here." : "The deposit can be paid here once the couple signs the contract." }));
+        else if (link && (a === null || a > 0)) row.append(waveButton(link));
       }
       linesBox.append(row);
+    }
+    // How to pay a portal invoice. Chris's preview shows it too.
+    const ways = document.getElementById("ways");
+    if (state === "contract") {
+      ways.append(h("p", { className: "waiting", textContent: !contract ? "Your contract comes first. How to pay will show here once it's signed."
+        : canSignContract(wedding.role) ? "Sign your contract first. How to pay will show here after that."
+        : "How to pay will show here once the couple signs the contract." }));
+    } else if (state === "show" && shownLines.some((l) => !l.paid_on && !safeHttpsUrl(l.wave_url) && lineAmount(l, lines, total) > 0)) {
+      const { data, error } = await sb.rpc("ways_to_pay", { p_client_id: wedding.client_id });
+      if (error) console.log("ways_to_pay failed:", error);
+      if (!data?.length) {
+        ways.append(h("p", { className: "waiting", textContent: "Ask Chris how to pay." }));
+      } else {
+        ways.append(h("h3", { textContent: "How to pay" }),
+          h("p", { className: "meta", textContent: `Put ${chosen.number} in the note so Chris can match it.` }));
+        for (const w of data) {
+          const copy = h("button", { className: "btn-quiet", textContent: "Copy", ariaLabel: `Copy ${w.name}: ${w.send_to}`, onclick: async () => {
+            try { await navigator.clipboard.writeText(w.send_to); copy.textContent = "Copied"; setTimeout(() => { copy.textContent = "Copy"; }, 2000); }
+            catch { say("Couldn't copy. Press and hold the text to copy it.", true); }
+          } });
+          const link = safeHttpsUrl(w.link);
+          ways.append(h("div", { className: "way" },
+            h("div", { className: "what" }, h("div", { textContent: w.name }), h("div", { className: "to", textContent: w.send_to }),
+              w.note ? h("div", { className: "meta", textContent: w.note }) : null),
+            link ? h("a", { className: "btn-quiet", href: link, target: "_blank", rel: "noopener noreferrer", textContent: "Open", ariaLabel: `Open ${w.name}` }) : null, copy));
+        }
+        for (const t of ["Sending it in two parts is fine if your bank has a daily limit.",
+          "Paying by card, bank transfer or cash? Ask Chris before you send anything.",
+          "If someone sends you different payment details, check with Chris before paying."]) ways.append(h("p", { className: "meta", textContent: t }));
+      }
     }
   }
   // Estimate layout order: estimate, add-on box, contract, deposit (the DOM order above).

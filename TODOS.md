@@ -120,9 +120,10 @@ Hidden by the empty role lists for `todos` in `assets/portal/nav.js`. If it retu
 **Priority:** P4 | **Effort:** S
 **Deferred because:** cosmetic, admin only; collected here so the run isn't interrupted.
 
-- The "Wave invoice link" box in the Portal panel's payment form is an unstyled white box: the `#portal-dialog` input rule in `admin.html` leaves out `input[type="url"]`.
+- ~~The "Wave invoice link" box in the Portal panel's payment form is an unstyled white box.~~ Fixed 2026-12-23 with the Ways to pay panel, which uses the same kind of box.
 - ~~**The invoice shows no expiration date, but contract v3 points to one.**~~ Fixed 2026-12-23 for portal invoices. A Wave invoice still needs it typed in its notes (`docs/designs/contract-v3-review.md`).
-- **P3, S · A past expiration date on an unpaid invoice still reads as open.** The Booking page keeps saying "Expiration date: …, if the deposit isn't paid by then" and still offers to sign and pay; an estimate says "Expired". Deferred: Chris decides whether late deposits are still welcome.
-- **P2, M · After picking, the Booking page doesn't say what happens next.** It only says "Your package.", and once signed a portal invoice's deposit says "Ask Chris how to pay." Idea: three steps that update (contract coming, sign, pay the deposit by its due date) plus ways to pay, kept in the database. Needs Chris's OK and payment details. The pick email to Chris was reworded 2026-12-23. Design: `docs/designs/next-steps-and-ways-to-pay.md`.
+- ~~**A past expiration date on an unpaid invoice still reads as open.**~~ Settled 2026-12-23: the steps say the offer expired and to check with Chris, and the ways to pay are hidden.
+- ~~**After picking, the Booking page doesn't say what happens next.**~~ Built 2026-12-23 (`docs/designs/next-steps-and-ways-to-pay.md`).
+- **P2, XS · The estimate maker's default note promises any payment method.** "All major methods of payment are accepted. Most options are no fee." (`DEFAULT_MEMO`, and the notes saved in the templates) prints on portal invoices, which can't take cards while Stripe is parked. Needs Chris's wording.
 - **P3, S · A page opened in the seconds after a deploy can load half its scripts.** Seen 2026-12-23: `/admin` got 404s for two files of the new `/v/<hash>/` folder while the deploy was still spreading, so the Portal button did nothing until a reload. The 404s are `no-store`, so a reload fixes it. Idea: reload once by itself when one of our scripts fails to load. Until then, deploy when couples are unlikely to be on.
 - When the run is finished, archive the wedding. It can't be deleted once it has a contract.
