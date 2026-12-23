@@ -35,7 +35,10 @@ export function winAnsi(s: string): string {
   return out;
 }
 
-const W = 612, H = 792, M = 54, SIZE = 10, LEAD = 13.5;
+const W = 612, H = 792, M = 54, SIZE = 10, LINE = 1.3;
+const FLOOR = M + 6;  // text stops here, clear of the footer at 30
+// The two signature columns: Artist on the left, Purchaser on the right.
+const COL = 240, COL_X = [M, W - M - COL];
 const FOOTER = "Chi Duly Productions · Wedding Performance Contract";
 
 type Ctx = { doc: PDFDocument; page: PDFPage; y: number; font: PDFFont; bold: PDFFont };
@@ -68,24 +71,37 @@ export function wrap(text: string, font: PDFFont, size: number, width: number): 
   return out;
 }
 
-function write(c: Ctx, text: string, opts: { font?: PDFFont; size?: number; indent?: number; gap?: number } = {}) {
+function write(c: Ctx, text: string, opts: { font?: PDFFont; size?: number; indent?: number; gap?: number; width?: number } = {}) {
   const font = opts.font ?? c.font, size = opts.size ?? SIZE, indent = opts.indent ?? 0;
-  for (const line of wrap(text, font, size, W - 2 * M - indent)) {
-    if (c.y < M + 30) newPage(c);
+  for (const line of wrap(text, font, size, opts.width ?? W - 2 * M - indent)) {
+    if (c.y < FLOOR) newPage(c);
     c.page.drawText(line, { x: M + indent, y: c.y, size, font, color: rgb(0, 0, 0) });
-    c.y -= size * 1.35;
+    c.y -= size * LINE;
   }
   c.y -= opts.gap ?? 4;
 }
-async function drawSignature(c: Ctx, png: Uint8Array | null) {
-  if (c.y < M + 90) newPage(c);
-  if (png) {
-    const img = await c.doc.embedPng(png);
-    const scale = Math.min(180 / img.width, 50 / img.height);
-    c.page.drawImage(img, { x: M, y: c.y - 50, width: img.width * scale, height: img.height * scale });
+type SignatureLine = { png: Uint8Array | null; label: string };
+const SIG_H = 60;  // picture up to 44, the line, then room for the name
+// One column's height: the heading, then each signature with its name, then the caption.
+function columnHeight(c: Ctx, sigs: SignatureLine[]) {
+  const lines = sigs.reduce((n, s) => n + wrap(s.label, c.font, SIZE, COL).length, 0);
+  return SIZE * LINE + 4 + sigs.length * (SIG_H + 4) + lines * SIZE * LINE + 8 * LINE;
+}
+async function drawColumn(c: Ctx, x: number, heading: string, sigs: SignatureLine[]) {
+  const at = { indent: x - M, width: COL };
+  write(c, heading, { ...at, font: c.bold });
+  for (const s of sigs) {
+    if (c.y - SIG_H - SIZE * LINE < FLOOR) newPage(c);
+    if (s.png) {
+      const img = await c.doc.embedPng(s.png);
+      const scale = Math.min(180 / img.width, 44 / img.height);
+      c.page.drawImage(img, { x, y: c.y - 44, width: img.width * scale, height: img.height * scale });
+    }
+    c.page.drawLine({ start: { x, y: c.y - 48 }, end: { x: x + 220, y: c.y - 48 }, thickness: 0.6 });
+    c.y -= SIG_H;
+    write(c, s.label, at);
   }
-  c.page.drawLine({ start: { x: M, y: c.y - 54 }, end: { x: M + 220, y: c.y - 54 }, thickness: 0.6 });
-  c.y -= 66;
+  write(c, "(an authorized signatory)", { ...at, size: 8, gap: 0 });
 }
 const pacific = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "long", timeStyle: "long" });
 const dateOnly = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/Los_Angeles", month: "long", day: "numeric", year: "numeric" });
@@ -102,30 +118,28 @@ export async function buildContractPdf(o: {
 
   for (const b of contractBlocks(o.body)) {
     if (b.type === "title") write(c, b.text, { font: c.bold, size: 14, gap: 10 });
-    else if (b.type === "h") { c.y -= 4; write(c, b.text, { font: c.bold, size: 11, gap: 2 }); }
-    else if (b.type === "li") write(c, "• " + b.text, { indent: 10 });
-    else write(c, b.text, { gap: 8 });
+    else if (b.type === "h") {
+      c.y -= 3;
+      if (c.y - 11 * LINE - 2 - SIZE * LINE < FLOOR) newPage(c);  // a heading never ends a page
+      write(c, b.text, { font: c.bold, size: 11, gap: 2 });
+    }
+    else if (b.type === "li") write(c, "• " + b.text, { indent: 10, gap: 3 });
+    else write(c, b.text, { gap: 5 });
   }
 
-  // Signature blocks
-  c.y -= 10;
-  if (c.y < M + 150) newPage(c);  // the heading, signature and name stay on one page
-  write(c, "AGREED TO BY: “THE ARTIST”", { font: c.bold });
-  await drawSignature(c, o.artist.png);
-  write(c, `${o.artist.name} / ${o.artist.date}`);
-  write(c, "(an authorized signatory)", { size: 8, gap: 14 });
-  if (c.y < M + 150) newPage(c);
-  write(c, "AGREED TO BY: “PURCHASER”", { font: c.bold });
+  // Signature blocks, side by side and kept on one page together when they fit on one.
   const portal = o.signers.filter((s) => s.method === "portal");
-  if (!portal.length) {
-    await drawSignature(c, null);
-    write(c, "Printed Name / Date");
-  }
-  for (const s of portal) {
-    await drawSignature(c, s.png);
-    write(c, `${s.name} / ${dateOnly(s.signedAt)}`);
-  }
-  write(c, "(an authorized signatory)", { size: 8 });
+  const artist = [{ png: o.artist.png, label: `${o.artist.name} / ${o.artist.date}` }];
+  const purchaser = portal.length
+    ? portal.map((s) => ({ png: s.png, label: `${s.name} / ${dateOnly(s.signedAt)}` }))
+    : [{ png: null, label: "Printed Name / Date" }];
+  c.y -= 8;
+  const tallest = Math.max(columnHeight(c, artist), columnHeight(c, purchaser));
+  if (c.y - tallest < FLOOR) newPage(c);
+  const top = c.y;
+  await drawColumn(c, COL_X[0], "AGREED TO BY: “THE ARTIST”", artist);
+  c.y = top;
+  await drawColumn(c, COL_X[1], "AGREED TO BY: “PURCHASER”", purchaser);
 
   // Signing record
   if (o.signers.length) {
