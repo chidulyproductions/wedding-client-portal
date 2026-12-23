@@ -20,6 +20,7 @@ import type { WaveDoc } from "./wave.ts";
 export type EstimateRow = {
   id: string; label: string; total: number; deposit: number; sort: number | null;
   pdf_path: string | null; wave_id: string | null; wave_kind: string | null; wave_modified_at: string | null;
+  number?: string | null; kind?: string | null;  // set on packages made in the portal, which a pull never touches
 };
 export type PaymentRow = {
   id: string; kind: string; label: string; amount: number | null; due_date: string | null;
@@ -100,7 +101,7 @@ export function planSync(doc: WaveDoc, ex: Existing): Plan {
   let mine = ex.estimates.find((e) => e.wave_id === doc.id) ?? null;
   if (!mine && doc.kind === "invoice") {
     const chosen = ex.estimates.find((e) => e.id === ex.chosenId);
-    if (chosen && chosen.wave_kind !== "invoice") mine = chosen;
+    if (chosen && chosen.wave_kind !== "invoice" && !chosen.number) mine = chosen;
   }
 
   if (mine && mine.wave_id !== doc.id && Math.abs(Number(mine.total) - doc.total) > EPS) {

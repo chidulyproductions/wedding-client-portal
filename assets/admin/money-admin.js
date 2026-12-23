@@ -1,13 +1,14 @@
-// Admin sections for phase 2: stage, estimates (PDFs in client-docs) and
+// Admin sections for phase 2: stage, estimates (made here, pulled from Wave or typed) and
 // payment lines. Every database value is rendered with textContent via el().
 
+import { estimateMaker } from "/assets/admin/estimate-maker.js";
 import { defaultDeposit, estimatePayload, orderEstimates } from "/assets/portal/estimates-logic.js";
 import { formatUSD, lineAmount, markPaidChanges, orderLines, paidWithoutAmount, paymentPayload, recordGaps, recordLine, recordSources } from "/assets/portal/money-logic.js";
 
 const STAGES = [["quoted", "Quoted"], ["booked", "Booked"], ["closed", "Closed"]];
 const KINDS = [["deposit", "Deposit"], ["balance", "Balance"], ["extra", "Extra"]];
 
-export function moneySections({ sb, el, note, client, clientId, estimates, payments, records, status, refresh, waveFlash, reopen }) {
+export function moneySections({ sb, el, note, client, clientId, estimates, payments, records, status, dialog, refresh, waveFlash, reopen }) {
   const say = (text, isError = false) => status.replaceChildren(note(text, isError));
   const btn = (text, onClick) => el("button", { className: "action-btn", textContent: text, on: { click: onClick } });
   const options = (pairs, current) => pairs.map(([v, t]) => el("option", { value: v, textContent: t, selected: v === current }));
@@ -72,7 +73,24 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
     if (error) say(`The old PDF couldn't be removed (${error.message}). Delete it from the client-docs bucket by hand.`, true);
   }
 
-  const estimateRows = orderEstimates(estimates).map((e) => {
+  const pickButton = (e) => client.chosen_estimate_id === e.id
+    ? btn("Clear pick", async () => {
+        const { error } = await sb.from("clients").update({ chosen_estimate_id: null, chosen_at: null, chosen_by: null }).eq("id", clientId);
+        if (error) return say(error.message, true);
+        refresh();
+      })
+    : btn("Set as chosen", async () => {
+        // pick_notified_at = chosen_at: Chris's own pick never emails Chris.
+        const now = new Date().toISOString();
+        const { error } = await sb.from("clients").update({ chosen_estimate_id: e.id, chosen_at: now, chosen_by: "Chris", pick_notified_at: now }).eq("id", clientId);
+        if (error) return say(error.message, true);
+        refresh();
+      });
+  // Once a portal package is the invoice, the pick is settled.
+  const portalInvoice = estimates.some((e) => e.kind === "invoice");
+  const maker = estimateMaker({ sb, el, note, client, clientId, estimates, payments, status, dialog, refresh, reopen, pickButton });
+
+  const estimateRows = orderEstimates(estimates.filter((e) => !e.number)).map((e) => {
     const row = el("div", { className: "todo-row" });
     const chosen = client.chosen_estimate_id === e.id;
     const view = () => row.replaceChildren(
@@ -80,19 +98,7 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
         (e.wave_number ? ` · Wave ${e.wave_kind === "invoice" ? "invoice" : "estimate"} #${e.wave_number}` : "") }),
       ...(e.wave_number ? [btn("Pull again", (ev) => pullWave(e.wave_number, ev.target, false, e.wave_id))] : []),
       e.pdf_path ? btn("PDF", () => openPdf(e.pdf_path)) : el("span", { textContent: " (no PDF)" }),
-      chosen
-        ? btn("Clear pick", async () => {
-            const { error } = await sb.from("clients").update({ chosen_estimate_id: null, chosen_at: null, chosen_by: null }).eq("id", clientId);
-            if (error) return say(error.message, true);
-            refresh();
-          })
-        : btn("Set as chosen", async () => {
-            // pick_notified_at = chosen_at: Chris's own pick never emails Chris.
-            const now = new Date().toISOString();
-            const { error } = await sb.from("clients").update({ chosen_estimate_id: e.id, chosen_at: now, chosen_by: "Chris", pick_notified_at: now }).eq("id", clientId);
-            if (error) return say(error.message, true);
-            refresh();
-          }),
+      ...(portalInvoice ? [] : [pickButton(e)]),
       btn("Edit", edit),
       btn("Delete", async () => {
         const warn = chosen ? ` It's the package ${client.name} chose: their pick will be cleared and the balance will show "Amount to come".` : "";
@@ -258,10 +264,12 @@ export function moneySections({ sb, el, note, client, clientId, estimates, payme
   return [
     el("h3", { textContent: "Stage" }), stage, saveStage,
     el("h3", { textContent: "Estimates" }),
-    el("div", {}, waveNumber, pullBtn), waveStatus,
+    waveStatus,
     client.chosen_at ? el("p", { textContent: `Chosen ${new Date(client.chosen_at).toLocaleString()}${client.chosen_by ? " by " + client.chosen_by : ""}` }) : null,
+    ...maker,
     ...estimateRows,
-    el("div", {}, eFile, eLabel, eTotal, eDeposit, addEstimate),
+    el("details", {}, el("summary", { textContent: "Pull from Wave, or add one with your own PDF" }),
+      el("div", {}, waveNumber, pullBtn), el("div", {}, eFile, eLabel, eTotal, eDeposit, addEstimate)),
     el("h3", { textContent: "Payments" }),
     ...paymentRows,
     el("div", {}, ...newLine.nodes, addLine),

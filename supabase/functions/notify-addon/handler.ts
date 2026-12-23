@@ -32,7 +32,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const n = claimed.rows[0];
   const html = `<p><b>${escapeHtml(n.updated_by ?? "The couple")}</b> asked about add-ons for <b>${escapeHtml(n.name)}</b> (${escapeHtml(n.wedding_date)}):</p>` +
     `<blockquote style="white-space:pre-wrap">${escapeHtml(n.body)}</blockquote>` +
-    `<p>Update their package in Wave and pull it again, then press Mark handled in the admin page.</p>`;
+    `<p>Update their package in the admin page (in Wave, then Pull again, if it came from Wave), then press Mark handled in the admin page.</p>`;
   const sent = await deps.send([CHRIS_EMAIL], `Add-on request: ${n.name}`, html).catch(() => false);
   if (!sent) await deps.release(body.clientId, n.updated_at).catch((e) => console.error("notify-addon: release failed", e));
   return json({ sent });

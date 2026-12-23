@@ -5,6 +5,7 @@
 
 import { editPayload } from "/assets/portal/todos-logic.js";
 import { moneySections } from "/assets/admin/money-admin.js";
+import { priceListPanel } from "/assets/admin/estimate-maker.js";
 import { contractSections } from "/assets/admin/contract-admin.js";
 
 const sb = window.__adminSb;
@@ -51,7 +52,7 @@ function openDialog(d) {
   if (!d.open) d.showModal();
 }
 
-// waveFlash: what the last Wave pull reported, shown again after the redraw.
+// waveFlash: what the last Wave pull or package save reported, shown again after the redraw.
 window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = null) {
   const d = dlg();
   d.replaceChildren(el("p", { textContent: "Loading…" }));
@@ -192,7 +193,7 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
   d.replaceChildren(
     el("h2", { textContent: `${client.name} · portal ${client.portal_on ? "ON" : "off"}` }), sw,
     el("h3", { textContent: "Venue" }), venue, saveVenue,
-    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], records: loadedRecords, status, refresh, waveFlash,
+    ...moneySections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], records: loadedRecords, status, dialog: d, refresh, waveFlash,
       reopen: (flash) => window.openPortalPanel(clientId, flash) }),
     ...contractSections({ sb, el, note, client, clientId, estimates: estimates || [], payments: payments || [], refresh }),
     el("h3", { textContent: "People" }), ...memberRows, newName, newEmail, newRole, addMember,
@@ -201,6 +202,13 @@ window.openPortalPanel = async function openPortalPanel(clientId, waveFlash = nu
     status,
     el("p", {}, el("button", { className: "action-btn", textContent: "Close", on: { click: () => d.close() } })),
   );
+};
+
+window.openPriceListPanel = async function openPriceListPanel() {
+  const d = dlg();
+  d.replaceChildren(el("p", { textContent: "Loading…" }));
+  openDialog(d);
+  await priceListPanel({ sb, el, note, dialog: d });
 };
 
 window.openTemplatePanel = async function openTemplatePanel() {

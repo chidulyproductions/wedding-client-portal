@@ -82,6 +82,10 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     console.error("wave-sync: load failed:", e);
     return json({ error: `Couldn't read the wedding's estimates (${msg(e)}). Nothing was changed.` }, 500);
   }
+  // One invoice lives in one tool for life (docs/plans/leave-wave.md).
+  if (doc.kind === "invoice" && existing.estimates.some((e) => e.kind === "invoice")) {
+    return json({ error: "This wedding's invoice was made in the portal, so a Wave invoice can't be added. Nothing was changed." }, 409);
+  }
   const plan = planSync(doc, { ...existing, chosenId: client.chosen_estimate_id, weddingDate: client.wedding_date ?? null, balanceDays: client.balance_days });
   const warnings = [...plan.warnings];
   const row = { ...plan.estimate.row };

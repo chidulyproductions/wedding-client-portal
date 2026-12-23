@@ -11,6 +11,9 @@ cp -r assets dist/
 # The contract renderer is shared with the Edge Functions; pages load it from /assets/contract/.
 mkdir -p dist/assets/contract
 cp supabase/functions/_shared/contract/render.js supabase/functions/_shared/contract/template-2026-v*.js dist/assets/contract/
+# So is what an estimate or invoice says (/assets/estimate/doc.js).
+mkdir -p dist/assets/estimate
+cp supabase/functions/_shared/estimate/doc.js dist/assets/estimate/
 # Scripts and styles move to /v/<content hash>/ (see the script for why).
 node scripts/version-assets.js dist
 # Fail the build (Cloudflare then keeps the last good deploy) on a missing file

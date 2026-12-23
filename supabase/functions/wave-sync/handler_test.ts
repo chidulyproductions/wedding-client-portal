@@ -200,3 +200,13 @@ Deno.test("a failed record save says to pull again", async () => {
   const { error } = await r.json();
   assertEquals([error.includes("payment records"), error.includes("Pull again")], [true, true]);
 });
+
+Deno.test("a wedding invoiced in the portal takes no Wave invoice, and a pull never takes over a portal package", async () => {
+  const portal = { id: "e1", label: "Pro", total: 3000, deposit: 1500, sort: 1, pdf_path: null, wave_id: null, wave_kind: null, wave_modified_at: null, number: "CD-270605-P" };
+  const invoiced = deps({ load: async () => ({ estimates: [{ ...portal, kind: "invoice" }], payments: [] }) });
+  assertEquals((await handle(req({ clientId: CID, number: "270101" }), invoiced.d)).status, 409);
+  assertEquals(invoiced.log, []);
+  const chosen = deps({ getClient: async (id) => ({ id, name: "Ana & Ben", chosen_estimate_id: "e1" }), load: async () => ({ estimates: [{ ...portal, kind: "estimate" }], payments: [] }) });
+  assertEquals((await handle(req({ clientId: CID, number: "270101" }), chosen.d)).status, 200);
+  assertEquals(chosen.log.some((l) => l.startsWith("saveEstimate null")), true);
+});

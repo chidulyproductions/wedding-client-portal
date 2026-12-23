@@ -36,7 +36,7 @@ test('the checker spots a ternary null and ignores nulls inside objects', () => 
   assert.equal(mayBeNull('done ? null : btn("x", () => {})'), true);
 });
 
-for (const file of ['contract-admin.js', 'money-admin.js', 'portal-admin.js']) {
+for (const file of ['contract-admin.js', 'estimate-maker.js', 'money-admin.js', 'portal-admin.js']) {
   test(`${file} never hands replaceChildren a possible null`, () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'assets', 'admin', file), 'utf8');
     assert.deepEqual(replaceChildrenArgs(src).filter(mayBeNull), []);
