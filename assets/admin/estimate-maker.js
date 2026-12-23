@@ -77,7 +77,7 @@ export function estimateMaker({ sb, el, note, client, clientId, estimates, payme
     // Lines
     const linesBox = el("div"), offBox = el("div");
     const totals = el("div", { className: "maker-totals" });
-    const deposit = el("input", { type: "number", step: "0.01", min: "0", value: doc.deposit ?? "", disabled: depositPaid });
+    const deposit = el("input", { type: "number", step: "0.01", min: "0", value: depositPaid ? existing.deposit : doc.deposit ?? "", disabled: depositPaid });
     const number = (value, onInput, props = {}) => el("input", { type: "number", step: "0.01", value: value ?? "", on: { input: (ev) => { onInput(formNumber(ev.target.value)); sum(); } }, ...props });
     function drawLines() {
       linesBox.replaceChildren(...doc.items.map((item, i) => {
@@ -169,7 +169,7 @@ export function estimateMaker({ sb, el, note, client, clientId, estimates, payme
       formStatus.replaceChildren(note(`Saved as the ${name} template.`));
     });
     const ok = () => !dirty || confirm("Close without saving?");
-    const leave = () => { dialog.oncancel = null; };
+    const leave = () => { dialog.oncancel = null; dialog.scrollTop = 0; };  // so the saved message is in view
     dialog.oncancel = (ev) => { if (!ok()) ev.preventDefault(); else leave(); };  // the Esc key
 
     const box = el("div", { className: "maker", on: { input: () => { dirty = true; } } },

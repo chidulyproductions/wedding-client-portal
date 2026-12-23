@@ -78,14 +78,15 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 
 ## Move Invoicing Off Wave
 **Priority:** P2 | **Effort:** L
-**Depends on:** the plan being finished
+**Depends on:** Chris's Stripe account (slice 3)
 **Deferred because:** it came up during the contract review (2026-12-22) and is its own project.
 
 Chris wants to leave Wave. The portal relies on it: `wave-sync` fills estimates, payment lines and PDFs, the
 Booking page's pay links go to Wave, and contracts v1 and v2 name the "Wave Invoice". Chris approved
 the direction the same day: invoices made in the portal with Stripe for cards, for new bookings from February 1,
-2027. Open Wave invoices are paid off where they are, and Wave stays as a read-only record. Nothing is built; the
-plan is written in its own session (`docs/plans/leave-wave.md`).
+2027. Open Wave invoices are paid off where they are, and Wave stays as a read-only record. Built so far: payment
+records and the estimate and invoice maker (slices 1 and 2 of `docs/plans/leave-wave.md`). Next is slice 3, the Stripe
+pay page, which needs Chris's Stripe account. Until it exists a portal invoice has no Pay button.
 
 ## Wave Sync Follow-ups (from the Pull from Wave build, 2026-12-15)
 
