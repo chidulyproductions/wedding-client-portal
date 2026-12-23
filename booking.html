@@ -33,7 +33,7 @@
   import { SUPABASE_URL } from "/assets/portal/config.js";
   import { formatUSD, lineAmount, orderLines, safeHttpsUrl, shortDate } from "/assets/portal/money-logic.js";
   import { canChoose, chosenEstimate, visibleEstimates } from "/assets/portal/estimates-logic.js";
-  import { coupleSees, docNumber, isExpired, isInvoice, lineItems, longDate } from "/assets/estimate/doc.js";
+  import { coupleSees, docNumber, invoiceExpiration, isExpired, isInvoice, lineItems, longDate } from "/assets/estimate/doc.js";
   import { openEstimatePdf } from "/assets/portal/estimate-pdf.js";
   import { addonStatusLine, bookingPhase, canSignContract, depositWaitsForContract, pacificDay } from "/assets/portal/booking-logic.js";
   import { contractBlocks, sha256Hex } from "/assets/contract/render.js";
@@ -118,6 +118,7 @@
       for (const e of shown) {
         const isPick = chosen && e.id === chosen.id;
         const expired = isExpired(e);
+        const expiration = invoiceExpiration(e, payments);
         const actions = h("div", { className: "actions" }, estimatePdfButton(e));
         if (showAll && choosing && !isPick && !expired) {
           actions.append(h("button", { className: "btn", textContent: "Choose this package", onclick: async (ev) => {
@@ -137,6 +138,7 @@
           e.number ? h("div", { className: "meta", textContent: isInvoice(e) ? `Invoice #${e.number}` : `Estimate #${e.number}` }) : null,
           e.number && !isInvoice(e) ? h("div", { className: expired ? "meta expired" : "meta",
             textContent: expired ? `Expired ${longDate(e.expires_on)}. Ask Chris for a new one.` : `Good until ${longDate(e.expires_on)}` }) : null,
+          expiration ? h("div", { className: "meta", textContent: expiration }) : null,
           notes(e), actions));
       }
       lead.append(grid);

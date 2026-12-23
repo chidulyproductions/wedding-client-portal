@@ -121,6 +121,7 @@ Hidden by the empty role lists for `todos` in `assets/portal/nav.js`. If it retu
 **Deferred because:** cosmetic, admin only; collected here so the run isn't interrupted.
 
 - The "Wave invoice link" box in the Portal panel's payment form is an unstyled white box: the `#portal-dialog` input rule in `admin.html` leaves out `input[type="url"]`.
-- **P2, S · The invoice shows no expiration date, but contract v3 points to one.** Section 3 ends the offer if the deposit isn't paid by "the expiration date shown on the Invoice". A portal estimate shows it ("Good until" / "Valid until"); once it becomes the invoice, both the Booking page and the PDF drop it and show only the deposit's due date. Fix: show the date on an invoice until its deposit is paid. No contract change needed.
+- ~~**The invoice shows no expiration date, but contract v3 points to one.**~~ Fixed 2026-12-23 for portal invoices. A Wave invoice still needs it typed in its notes (`docs/designs/contract-v3-review.md`).
+- **P3, S · A past expiration date on an unpaid invoice still reads as open.** The Booking page keeps saying "Expiration date: …, if the deposit isn't paid by then" and still offers to sign and pay; an estimate says "Expired". Deferred: Chris decides whether late deposits are still welcome.
 - **P2, M · After picking, the Booking page doesn't say what happens next.** It only says "Your package.", and once signed a portal invoice's deposit says "Ask Chris how to pay." Idea: three steps that update (contract coming, sign, pay the deposit by its due date) plus ways to pay, kept in the database. Needs Chris's OK and payment details. The pick email to Chris was reworded 2026-12-23.
 - When the run is finished, archive the wedding. It can't be deleted once it has a contract.

@@ -58,6 +58,20 @@ export function depositTerms(e, balanceDays) {
   return `${share} (${usd(deposit)}) secures your date${by}. The remaining ${usd(rest)} is due ${balanceDays} days before the event.`;
 }
 
+// Contract v3 (section 3) ends the offer if the deposit isn't paid by "the expiration date
+// shown on the Invoice", so a portal invoice shows one until the deposit counts as paid
+// (depositPaid(), booking-logic.js). It is the day the deposit is due, so the two can't
+// disagree when Chris gives a couple longer. A Wave invoice is Wave's own page.
+export function invoiceExpiration(e, lines) {
+  if (!e?.number || !isInvoice(e)) return "";
+  const deposits = lines.filter((l) => l.kind === "deposit");
+  // With no deposit line (Chris deleted it), the package's own deposit is still owed.
+  const settles = deposits.length ? deposits : lines.filter((l) => l.kind === "balance");
+  if (settles.some((l) => l.paid_on) || (!deposits.length && !(Number(e.deposit) > 0))) return "";
+  const day = deposits.map((l) => l.due_date ?? e.expires_on).sort().at(-1) ?? e.expires_on;
+  return `Expiration date: ${longDate(day)}, if the deposit isn't paid by then`;
+}
+
 // What an invoice shows under its total. `added` is the part of the extra lines that the
 // total doesn't already hold, because Chris can enter an add-on either way: total + added -
 // paid is always what is left. A test holds it to the Booking page's sums (money-logic.js).

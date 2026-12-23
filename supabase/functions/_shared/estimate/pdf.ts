@@ -2,7 +2,7 @@
 // items, quantity, price, amount, then the total, what is due when, and the notes.
 import { PDFDocument, PDFFont, PDFPage, rgb, StandardFonts } from "npm:pdf-lib@1.17.1";
 import { winAnsi, wrap } from "../contract/pdf.ts";
-import { depositTerms, docNumber, docSubhead, docTitle, invoiceMoney, isInvoice, lineItems, longDate, usd } from "./doc.js";
+import { depositTerms, docNumber, docSubhead, docTitle, invoiceExpiration, invoiceMoney, isInvoice, lineItems, longDate, usd } from "./doc.js";
 
 export type Wedding = { name: string; wedding_date: string | null; venue: string | null; balance_days: number };
 export type Line = { kind: string; label: string; amount: number | null; due_date: string | null; paid_on: string | null };
@@ -54,7 +54,8 @@ export async function buildEstimatePdf(e: Doc, wedding: Wedding, lines: Line[]):
   text(docSubhead(e, wedding), { color: SOFT, gap: 10 });
   text(`For: ${wedding.name}`);
   text(`Date: ${longDate(e.issued_on)}`);
-  if (!isInvoice(e)) text(`Valid until: ${longDate(e.expires_on)}`);
+  const expiration = isInvoice(e) ? invoiceExpiration(e, lines) : `Valid until: ${longDate(e.expires_on)}`;
+  if (expiration) text(expiration);
   y -= 14;
 
   // Items

@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { cents, coupleSees, depositTerms, docNumber, docSubhead, docTitle, invoiceMoney, isExpired, lineItems } from "./doc.js";
+import { cents, coupleSees, depositTerms, docNumber, docSubhead, docTitle, invoiceExpiration, invoiceMoney, isExpired, lineItems } from "./doc.js";
 import { lineAmount } from "../../../../assets/portal/money-logic.js";
 
 const est = { number: "CD-570605-P", kind: "estimate", label: "Pro", total: 5000, deposit: 2500, expires_on: "2056-12-31", published_at: "x" };
@@ -63,4 +63,32 @@ Deno.test("invoiceMoney: total + added - paid is what is left, however an add-on
   assertEquals(sums(5000, paid), [0, 500]);                 // only the total: still owed, on no line yet
   assertEquals(sums(4000, paid), [0, 0]);                   // lowered after it was paid
   assertEquals(sums(5000, [...paid, { ...extra, paid_on: "2057-05-02" }]), [0, 0]);
+});
+
+// Contract v3, section 3: the offer ends if the deposit isn't paid by "the expiration date
+// shown on the Invoice", so an unpaid portal invoice has to show one.
+Deno.test("invoiceExpiration: shown until the deposit is paid, and never at odds with its due date", () => {
+  const inv = { ...est, kind: "invoice" };
+  const dep = (due_date, paid_on = null) => ({ kind: "deposit", label: "Deposit", amount: 2500, due_date, paid_on });
+  const balance = { kind: "balance", label: "Balance", amount: null, due_date: "2057-05-06", paid_on: null };
+  const says = (day) => `Expiration date: ${day}, if the deposit isn't paid by then`;
+  assertEquals(invoiceExpiration(inv, [balance, dep("2056-12-31")]), says("December 31, 2056"));
+  // Chris gave them longer by moving the deposit's due date.
+  assertEquals(invoiceExpiration(inv, [dep("2057-01-15"), balance]), says("January 15, 2057"));
+  // No due date on the line: the package's own date.
+  assertEquals(invoiceExpiration(inv, [dep(null)]), says("December 31, 2056"));
+  // A deposit split in two: the day all of it is due.
+  assertEquals(invoiceExpiration(inv, [dep("2057-01-05"), dep("2057-01-20")]), says("January 20, 2057"));
+  // Paid (or part paid, which the Booking page also counts as past the deposit): the date is held.
+  assertEquals(invoiceExpiration(inv, [dep("2056-12-31", "2056-12-10")]), "");
+  assertEquals(invoiceExpiration(inv, [dep("2056-12-31", "2056-12-10"), dep("2057-01-20")]), "");
+  // One half has no due date: the package's own date counts for it.
+  assertEquals(invoiceExpiration(inv, [dep("2056-12-05"), dep(null)]), says("December 31, 2056"));
+  // Chris deleted the deposit line: the deposit is still owed, until a balance is paid instead.
+  assertEquals(invoiceExpiration(inv, [balance]), says("December 31, 2056"));
+  assertEquals(invoiceExpiration(inv, [{ ...balance, paid_on: "2056-12-10" }]), "");
+  // Nothing to pay up front, still an estimate, or a Wave invoice (Wave's own page is the invoice).
+  assertEquals(invoiceExpiration({ ...inv, deposit: 0 }, [balance]), "");
+  assertEquals(invoiceExpiration(est, [dep("2056-12-31")]), "");
+  assertEquals(invoiceExpiration({ wave_kind: "invoice", wave_number: "12" }, [dep("2056-12-31")]), "");
 });

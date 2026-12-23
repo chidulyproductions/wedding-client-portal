@@ -33,7 +33,8 @@ The "locked price" note used on the two newest quotes is a promise, so it isn't 
 3. **They choose**, as today, until it expires. An expired one stays readable, and Chris can extend it.
 4. **Make this the invoice.** It becomes the wedding's one invoice, the package is set as chosen, and the deposit
    and balance lines are made. The deposit is due on the expiration date (contract v3, section 3), the balance on the
-   contract's day. The other packages can no longer be chosen.
+   contract's day. Until a deposit is paid, the invoice shows an expiration date, on the
+   page and in the PDF, because the contract points to one: the day the deposit is due (`invoiceExpiration`, `doc.js`). The other packages can no longer be chosen.
 5. **Add-ons.** Chris edits the invoice. An unpaid balance is always worked out from the total, so it follows. The deposit
    line moves only when the deposit or expiration date is edited, and never once it is paid or split in two. If the balance is already
    paid, Chris adds an extra line for the difference, and the panel says so.
