@@ -66,15 +66,14 @@ The 150 MB / 475 MB upload limit (2026-12-14) only counts finished uploads, so m
 **Priority:** P1 | **Effort:** S
 **Depends on:** Chris
 
-- **Save the new contract terms** (admin, a wedding's Portal panel, Contract terms). Nothing can be issued until then.
-  The values are in the table in `docs/designs/contract-v3-review.md`.
+- ~~**Save the new contract terms.**~~ Saved 2026-12-23 (terms version 3).
 - **No admin control for a wedding's balance days** (P3, S): `clients.balance_days` is set by issuing a contract. Attaching a
   paper contract that says 7 days leaves a new wedding at 30, and editing the balance line's date lasts only until the next
   Wave pull. Deferred: every new contract is v3. Same review, smaller: a Wave pull running while Issue is pressed can put
   the old date back until the next pull; and an admin tab left open across a deploy previews the old template but issues
   the new one (send the previewed version and refuse a mismatch).
 - **Lawyer:** Chris may have an Oregon lawyer read v3 (said 2026-12-22). The questions are at the end of that file.
-- **Decide about couples holding an unsigned v2 contract:** reissue on v3 or leave it. Needs Chris's yes per wedding.
+- ~~**Decide about couples holding an unsigned v2 contract.**~~ Hilary & Sam were the only one, moved to v3 2026-12-24.
 
 ## Move Invoicing Off Wave (Stripe parked)
 **Priority:** P3 | **Effort:** L
@@ -105,7 +104,7 @@ has no new date. Until then, invoices that need online payment stay in Wave.
 **Deferred because:** Chris's decisions, not code.
 
 - **Balance due date on new Wave invoices** (P3, S): decided 2026-12-17, the balance was due 7 days before the event; since contract v3 (2026-12-22) it is 30 days for new bookings. The two open invoices were changed in Wave the same day; set new invoices' due date that way too (a pull warns when it isn't).
-- **Hilary & Sam:** they signed the older contract template. Attach their signed copy as a paper upload, or issue the 2026 contract?
+- ~~**Hilary & Sam's contract.**~~ Reissued on v3 2026-12-24 with Chris's OK. The older agreement carried only Chris's signature. Waiting on the couple; add their emails first, because a planner can't sign.
 - **Non-Latin names in the PDF** (P2, S): the PDF uses the built-in Helvetica, which can't draw letters outside Western European (e.g. Vietnamese "ễ", Polish "Ł"); they print as "?". The stored contract text and its fingerprint keep the real letters. Fix: embed a Unicode font (e.g. Noto Sans) through `@pdf-lib/fontkit`. Needs a font file added to the repo, so deferred until a couple needs it.
 - **Uploaded signed copies are trusted as-is** (P3, S): a PDF uploaded through "Prefer paper?" counts as signed whatever it contains; Chris's email is the only prompt to check it. If that becomes a problem, add a "needs review" state shown in admin until Chris confirms it.
 - **Finish /qa of contract signing** (P2, S): issue, sign on a phone, the signed PDF with its signing record, the stored IP, mark paid and Booked all passed on the live site 2026-12-23 (made-up wedding "Test Jordan & Casey", contract v3). Not tried live yet: reissue with a stale tab open (expect "refresh") and uploading a paper-signed copy. Each needs Chris's explicit OK to issue again.
