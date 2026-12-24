@@ -3,7 +3,9 @@
 
 export const PACKAGES = ["Basic", "Advanced", "Pro"];
 export const VALID_DAYS = 30;
-export const DEFAULT_MEMO = "All major methods of payment are accepted. Most options are no fee.";
+// Keep in step with the contract's "Payment methods" and "Card fees" lines and the
+// Booking page's "How to pay". The saved templates hold their own copies.
+export const DEFAULT_MEMO = "Zelle, Venmo and Cash App have no added fee. To pay by cash, bank transfer or card, please ask me first. Credit cards may add a processing cost of up to 3%.";
 
 export function addDays(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);
